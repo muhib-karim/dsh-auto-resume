@@ -26,7 +26,7 @@ import {
   type ResolvedAutoResumeConfig,
   type ResumeMode,
 } from './config.ts'
-import { pickLocale, resolveHostLocale, t, type HostLocale } from './i18n.ts'
+import { isHostLocale, pickLocale, resolveHostLocale, t, type HostLocale } from './i18n.ts'
 import type { AutoResumeEngine, AutoResumeStatusSnapshot } from './recovery.ts'
 import type { RecoveryHistoryEntry } from './store.ts'
 
@@ -73,27 +73,22 @@ export interface PanelViewOptions {
   panelAccent?: PanelAccent
 }
 
+const ACCENT_LABELS: Record<HostLocale, Record<PanelAccent, string>> = {
+  en: { green: 'Emerald (Default)', app: 'Match App Theme', teal: 'Teal', blue: 'Blue', indigo: 'Indigo', violet: 'Violet', amber: 'Amber' },
+  zh: { green: '翡翠绿（默认）', app: '跟随 App 主题色', teal: '松石青', blue: '雾海蓝', indigo: '靛青蓝', violet: '暮光紫', amber: '琥珀金' },
+  ja: { green: 'エメラルド（標準）', app: 'アプリテーマに合わせる', teal: 'ティール', blue: 'ブルー', indigo: 'インディゴ', violet: 'バイオレット', amber: 'アンバー' },
+  ko: { green: '에메랄드 (기본)', app: '앱 테마 따르기', teal: '청록', blue: '블루', indigo: '인디고', violet: '바이올렛', amber: '앰버' },
+  es: { green: 'Esmeralda (Predeterminado)', app: 'Tema de la app', teal: 'Verde azulado', blue: 'Azul', indigo: 'Índigo', violet: 'Violeta', amber: 'Ámbar' },
+  fr: { green: 'Émeraude (Par défaut)', app: 'Thème de l’app', teal: 'Sarcelle', blue: 'Bleu', indigo: 'Indigo', violet: 'Violet', amber: 'Ambre' },
+  de: { green: 'Smaragd (Standard)', app: 'App-Design folgen', teal: 'Petrol', blue: 'Blau', indigo: 'Indigo', violet: 'Violett', amber: 'Bernstein' },
+  ru: { green: 'Изумрудный (по умолч.)', app: 'Тема приложения', teal: 'Бирюзовый', blue: 'Синий', indigo: 'Индиго', violet: 'Фиолетовый', amber: 'Янтарный' },
+}
+
+const ACCENT_ORDER: readonly PanelAccent[] = ['green', 'app', 'teal', 'blue', 'indigo', 'violet', 'amber']
+
 function accentOptions(locale: HostLocale): Array<{ value: PanelAccent; label: string }> {
-  if (locale === 'zh') {
-    return [
-      { value: 'green', label: '翡翠绿（默认）' },
-      { value: 'app', label: '跟随 App 主题色' },
-      { value: 'teal', label: '松石青' },
-      { value: 'blue', label: '雾海蓝' },
-      { value: 'indigo', label: '靛青蓝' },
-      { value: 'violet', label: '暮光紫' },
-      { value: 'amber', label: '琥珀金' },
-    ]
-  }
-  return [
-    { value: 'green', label: 'Emerald (Default)' },
-    { value: 'app', label: 'Match App Theme' },
-    { value: 'teal', label: 'Teal' },
-    { value: 'blue', label: 'Blue' },
-    { value: 'indigo', label: 'Indigo' },
-    { value: 'violet', label: 'Violet' },
-    { value: 'amber', label: 'Amber' },
-  ]
+  const labels = ACCENT_LABELS[locale] ?? ACCENT_LABELS.en
+  return ACCENT_ORDER.map((value) => ({ value, label: labels[value] }))
 }
 
 function panelLocale(
@@ -103,7 +98,7 @@ function panelLocale(
   event?: DshGoPanelEvent,
 ): HostLocale {
   const pref = deps.engine.getStatus().config.locale
-  if (pref === 'en' || pref === 'zh') return pref
+  if (isHostLocale(pref)) return pref
   for (const candidate of [caps?.locale, event?.locale, scope?.locale]) {
     if (typeof candidate === 'string' && candidate.trim().length > 0) {
       return resolveHostLocale(candidate)
@@ -135,12 +130,19 @@ function formatOutcome(locale: HostLocale, outcome: RecoveryHistoryEntry['outcom
 
 function shortTime(ts: number, now: number, locale: HostLocale): string {
   const sec = Math.max(0, Math.floor((now - ts) / 1000))
-  if (sec < 60) return locale === 'zh' ? `${sec}秒前` : `${sec}s ago`
   const min = Math.floor(sec / 60)
-  if (min < 60) return locale === 'zh' ? `${min}分钟前` : `${min}m ago`
   const hr = Math.floor(min / 60)
-  if (hr < 24) return locale === 'zh' ? `${hr}小时前` : `${hr}h ago`
-  return locale === 'zh' ? `${Math.floor(hr / 24)}天前` : `${Math.floor(hr / 24)}d ago`
+  const day = Math.floor(hr / 24)
+  switch (locale) {
+    case 'zh': return sec < 60 ? `${sec}秒前` : min < 60 ? `${min}分钟前` : hr < 24 ? `${hr}小时前` : `${day}天前`
+    case 'ja': return sec < 60 ? `${sec}秒前` : min < 60 ? `${min}分前` : hr < 24 ? `${hr}時間前` : `${day}日前`
+    case 'ko': return sec < 60 ? `${sec}초 전` : min < 60 ? `${min}분 전` : hr < 24 ? `${hr}시간 전` : `${day}일 전`
+    case 'es': return sec < 60 ? `hace ${sec}s` : min < 60 ? `hace ${min}m` : hr < 24 ? `hace ${hr}h` : `hace ${day}d`
+    case 'fr': return sec < 60 ? `il y a ${sec}s` : min < 60 ? `il y a ${min}m` : hr < 24 ? `il y a ${hr}h` : `il y a ${day}j`
+    case 'de': return sec < 60 ? `vor ${sec}s` : min < 60 ? `vor ${min}m` : hr < 24 ? `vor ${hr}h` : `vor ${day}T`
+    case 'ru': return sec < 60 ? `${sec}с назад` : min < 60 ? `${min}м назад` : hr < 24 ? `${hr}ч назад` : `${day}д назад`
+    default: return sec < 60 ? `${sec}s ago` : min < 60 ? `${min}m ago` : hr < 24 ? `${hr}h ago` : `${day}d ago`
+  }
 }
 
 export function buildPanelData(
@@ -225,7 +227,7 @@ export function buildPanelData(
     trackedCount: status.trackedSessions.length,
     resumedCount: status.lastBoot?.resumed ?? 0,
     breakerCount: status.circuitBrokenSessions.length,
-    breakerTone: status.circuitBrokenSessions.length > 0 ? 'warn' : 'muted',
+    breakerTone: status.circuitBrokenSessions.length > 0 ? 'warn' : 'info',
     policySummary: `Delay ${c.startupDelaySeconds}s · Max ${c.maxConcurrentResumes} · Guard ${c.maxAutoResumesPerSession}/${c.cooldownWindowMinutes}m`,
     policyItems,
     chatIncluded: !currentPaused,

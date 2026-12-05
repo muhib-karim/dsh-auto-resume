@@ -228,6 +228,12 @@ describe('commands, web routes, and DSH-Go panel', () => {
         expect(view['v']).toBe(2)
         expect(view['type']).toBe('stack')
         expect(view['accent']).toBe('green')
+        if (panelLayout === 'tabs' && locale !== 'en') {
+          const tabsNode = (view['children'] as Array<Record<string, unknown>>)[1]
+          const tabLabels = (tabsNode?.['items'] as Array<{ label: string }>).map((it) => it.label)
+          expect(tabLabels[0]).not.toBe('Overview')
+          expect(tabLabels[2]).not.toBe('Customize')
+        }
         expect(Buffer.byteLength(JSON.stringify(view), 'utf8')).toBeLessThan(32 * 1024)
         expect(Buffer.byteLength(JSON.stringify(data), 'utf8')).toBeLessThan(32 * 1024)
       }

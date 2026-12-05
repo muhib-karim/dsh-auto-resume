@@ -2,7 +2,7 @@
   "name": "dsh-auto-resume",
   "displayName": "DSH Auto Resume",
   "description": "Automatically resumes interrupted conversations and re-arms active goals after a DeepSeek Harness engine restart — works across Desktop, Web, CLI, and DSH-Go.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "icon": "./icon.png",
   "private": false,
   "type": "module",

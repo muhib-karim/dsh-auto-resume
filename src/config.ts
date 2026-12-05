@@ -277,6 +277,8 @@ export const Config = z.object({
     cooldownWindowMinutes: 'Rolling window (minutes) for counting consecutive auto-resumes.',
     continuePrompt: 'Continuation message sent to resume an interrupted chat turn.',
     locale: 'Display language for commands and DSH-Go console.',
+    panelLayout: 'Layout style for the native DSH-Go mobile console (tabs or compact).',
+    panelAccent: 'Accent color for the native DSH-Go mobile console.',
   },
   zh: {
     $description: '引擎重启后自动续跑被打断的对话，并重新激活运行中的长期目标。',
@@ -293,6 +295,8 @@ export const Config = z.object({
     cooldownWindowMinutes: '防循环熔断的滚动统计窗口（分钟）。',
     continuePrompt: '恢复普通被打断对话时发送给模型的续跑提示词（/goal 目标直接复用目标续跑）。',
     locale: '命令与 DSH-Go 面板显示语言。',
+    panelLayout: 'DSH-Go 原生面板布局风格（分标签或精简单页）。',
+    panelAccent: 'DSH-Go 原生面板主题强调色。',
   },
   ja: {
     $description: 'エンジン再起動後、中断された会話とアクティブな /goal 目標を自動的に再開します。',
@@ -309,6 +313,8 @@ export const Config = z.object({
     cooldownWindowMinutes: 'ループ防止カウントの時間枠（分）。',
     continuePrompt: '中断された通常会話の再開時に送信するプロンプト。',
     locale: 'コマンドと DSH-Go パネルの表示言語。',
+    panelLayout: 'DSH-Go ネイティブパネルのレイアウト（タブ / コンパクト）。',
+    panelAccent: 'DSH-Go ネイティブパネルのアクセントカラー。',
   },
   ko: {
     $description: '엔진 재시작 후 중단된 대화와 활성 /goal 목표를 자동으로 이어갑니다.',
@@ -325,6 +331,8 @@ export const Config = z.object({
     cooldownWindowMinutes: '회로 차단기 집계 시간 창(분).',
     continuePrompt: '중단된 일반 대화를 재개할 때 전송할 프롬프트.',
     locale: '명령어 및 DSH-Go 콘솔 표시 언어.',
+    panelLayout: 'DSH-Go 네이티브 패널 레이아웃(탭 또는 컴팩트).',
+    panelAccent: 'DSH-Go 네이티브 패널 강조 색상.',
   },
   es: {
     $description: 'Reanuda automáticamente conversaciones interrumpidas y metas /goal activas tras reiniciar el motor.',
@@ -341,6 +349,8 @@ export const Config = z.object({
     cooldownWindowMinutes: 'Ventana de tiempo (minutos) del protector anti-bucle.',
     continuePrompt: 'Mensaje enviado para reanudar una conversación interrumpida.',
     locale: 'Idioma de los comandos y la consola DSH-Go.',
+    panelLayout: 'Diseño de la consola nativa DSH-Go (pestañas o compacto).',
+    panelAccent: 'Color de acento de la consola nativa DSH-Go.',
   },
   fr: {
     $description: 'Reprend automatiquement les conversations interrompues et les objectifs /goal actifs après un redémarrage.',
@@ -357,6 +367,8 @@ export const Config = z.object({
     cooldownWindowMinutes: 'Fenêtre glissante (minutes) du coupe-circuit.',
     continuePrompt: 'Message envoyé pour reprendre un tour interrompu.',
     locale: 'Langue des commandes et de la console DSH-Go.',
+    panelLayout: 'Disposition de la console native DSH-Go (onglets ou compact).',
+    panelAccent: 'Couleur d’accent de la console native DSH-Go.',
   },
   de: {
     $description: 'Setzt unterbrochene Chats und aktive /goal-Ziele nach Engine-Neustarts automatisch fort.',
@@ -373,6 +385,8 @@ export const Config = z.object({
     cooldownWindowMinutes: 'Zeitfenster in Minuten für den Schleifenschutz.',
     continuePrompt: 'Nachricht zum Fortsetzen eines unterbrochenen Chats.',
     locale: 'Anzeigesprache für Befehle und DSH-Go-Konsole.',
+    panelLayout: 'Layout der nativen DSH-Go-Konsole (Tabs oder Kompakt).',
+    panelAccent: 'Akzentfarbe der nativen DSH-Go-Konsole.',
   },
   ru: {
     $description: 'Автоматически продолжает прерванные чаты и активные цели /goal после перезапуска движка.',
@@ -389,5 +403,7 @@ export const Config = z.object({
     cooldownWindowMinutes: 'Окно времени (в минутах) для счётчика защиты от цикла.',
     continuePrompt: 'Сообщение для продолжения прерванного диалога.',
     locale: 'Язык команд и панели DSH-Go.',
+    panelLayout: 'Стиль панели DSH-Go (вкладки или компактный вид).',
+    panelAccent: 'Цвет акцента панели DSH-Go.',
   },
 })
