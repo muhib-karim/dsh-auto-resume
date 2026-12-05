@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { DEFAULT_CONTINUE_PROMPT } from '../brand.ts'
+import { DEFAULT_CONTINUE_PROMPT, DEFAULT_SUBAGENT_CONTINUE_PROMPT } from '../brand.ts'
 import type { ResumeMode } from '../config.ts'
 import type { RecoveryOutcome } from '../store.ts'
 import type { AutoResumeWebStatus } from '../web-routes.ts'
@@ -122,7 +122,9 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
   const [maxAgeDraft, setMaxAgeDraft] = useState('60')
   const [maxAttemptsDraft, setMaxAttemptsDraft] = useState('2')
   const [cooldownDraft, setCooldownDraft] = useState('15')
+  const [depthDraft, setDepthDraft] = useState('3')
   const [promptDraft, setPromptDraft] = useState(DEFAULT_CONTINUE_PROMPT)
+  const [subagentPromptDraft, setSubagentPromptDraft] = useState(DEFAULT_SUBAGENT_CONTINUE_PROMPT)
 
   const syncDrafts = useCallback((doc: AutoResumeWebStatus) => {
     setDelayDraft(String(doc.config.startupDelaySeconds))
@@ -131,7 +133,9 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
     setMaxAgeDraft(String(doc.config.maxAgeMinutes))
     setMaxAttemptsDraft(String(doc.config.maxAutoResumesPerSession))
     setCooldownDraft(String(doc.config.cooldownWindowMinutes))
+    setDepthDraft(String(doc.config.maxSubagentDepth))
     setPromptDraft(doc.config.continuePrompt)
+    setSubagentPromptDraft(doc.config.subagentContinuePrompt)
   }, [])
 
   const load = useCallback(async (hydrateDrafts: boolean) => {
@@ -254,18 +258,22 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
         maxAgeMinutes: Number(maxAgeDraft),
         maxAutoResumesPerSession: Number(maxAttemptsDraft),
         cooldownWindowMinutes: Number(cooldownDraft),
+        maxSubagentDepth: Number(depthDraft),
         continuePrompt: promptDraft,
+        subagentContinuePrompt: subagentPromptDraft,
       },
       true,
     )
   }, [
     cooldownDraft,
+    depthDraft,
     concurrentDraft,
     delayDraft,
     maxAgeDraft,
     maxAttemptsDraft,
     patchConfig,
     promptDraft,
+    subagentPromptDraft,
     staggerDraft,
   ])
 
@@ -399,6 +407,13 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
           disabled={busy}
           onToggle={(next) => void patchConfig({ skipAwaitingUserInput: next })}
         />
+        <SwitchRow
+          label={t('fieldResumeSubagents')}
+          hint={t('hintResumeSubagents')}
+          checked={c.resumeSubagents}
+          disabled={busy}
+          onToggle={(next) => void patchConfig({ resumeSubagents: next })}
+        />
       </div>
 
       <div className="dar-card">
@@ -428,6 +443,10 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
             <label htmlFor="dar-cooldown">{t('fieldCooldown')}</label>
             <input id="dar-cooldown" className="dar-input" type="number" min={1} max={120} value={cooldownDraft} onChange={(e) => setCooldownDraft(e.target.value)} />
           </div>
+          <div className="dar-field">
+            <label htmlFor="dar-depth">{t('fieldMaxSubagentDepth')}</label>
+            <input id="dar-depth" className="dar-input" type="number" min={1} max={10} value={depthDraft} onChange={(e) => setDepthDraft(e.target.value)} />
+          </div>
         </div>
 
         <div className="dar-section-title">{t('secPrompt')}</div>
@@ -436,6 +455,13 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
           className="dar-textarea"
           value={promptDraft}
           onChange={(e) => setPromptDraft(e.target.value)}
+        />
+        <div className="dar-section-title">{t('secSubagentPrompt')}</div>
+        <span className="dar-row-hint">{t('hintSubagentPrompt')}</span>
+        <textarea
+          className="dar-textarea"
+          value={subagentPromptDraft}
+          onChange={(e) => setSubagentPromptDraft(e.target.value)}
         />
         <div className="dar-actions">
           <button type="button" className="dar-btn dar-btn-primary" disabled={busy} onClick={() => void handleSaveNumbersAndPrompt()}>
@@ -447,7 +473,8 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
             disabled={busy}
             onClick={() => {
               setPromptDraft(DEFAULT_CONTINUE_PROMPT)
-              void patchConfig({ continuePrompt: DEFAULT_CONTINUE_PROMPT }, true)
+              setSubagentPromptDraft(DEFAULT_SUBAGENT_CONTINUE_PROMPT)
+              void patchConfig({ continuePrompt: DEFAULT_CONTINUE_PROMPT, subagentContinuePrompt: DEFAULT_SUBAGENT_CONTINUE_PROMPT }, true)
             }}
           >
             {t('btnResetPrompt')}
@@ -468,7 +495,7 @@ export function AutoResumeConfigPage({ t }: AutoResumeConfigPageProps): ReactNod
                     <span className="dar-item-sub">{relativeTime(rec.updatedAt, status.now)}</span>
                   </div>
                   <span className={`dar-pill ${rec.hadArmedGoal ? 'dar-pill-good' : 'dar-pill-info'}`}>
-                    {rec.hadArmedGoal ? t('tagGoal') : t('tagRunning')}
+                    {rec.isSubagent ? t('tagSubagent') : rec.hadArmedGoal ? t('tagGoal') : t('tagRunning')}
                   </span>
                   <button
                     type="button"

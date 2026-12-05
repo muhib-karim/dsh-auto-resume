@@ -11,6 +11,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { formatParentResumedChildrenNote } from './brand.ts'
 import {
   analyzeSessionLog,
   classifyTurnEndReason,
@@ -19,6 +20,7 @@ import {
   isSubagentHeader,
   type SessionEventLike,
   type SessionHeaderLike,
+  type InterruptionKind,
   type SessionRecoveryAssessment,
 } from './analyzer.ts'
 import type { ResolvedAutoResumeConfig } from './config.ts'
@@ -61,6 +63,15 @@ export interface GoalViewLike {
   maxGoalRounds: number
 }
 
+export interface SubagentResumeRequest {
+  parentSessionId: string
+  childSessionId: string
+  text: string
+  reason: InterruptionKind
+  attempt: number
+  signal?: AbortSignal
+}
+
 /** Host adapter abstracting DSH Cordis services so tests and any DSH profile plug in cleanly. */
 export interface AutoResumeHostBridge {
   getConfig: () => ResolvedAutoResumeConfig
@@ -75,6 +86,8 @@ export interface AutoResumeHostBridge {
   } | undefined>
   /** Resolve or activate a persisted top-level session into a live Agent. */
   resolveAgent: (sessionId: string) => Promise<LiveAgentLike>
+  /** Optional continuable subagent/teammate cold-resume hook routed through its direct parent. */
+  resumeSubagent?: (request: SubagentResumeRequest) => Promise<'resumed-turn' | 'skipped-busy' | 'skipped-no-work'>
   /** Flush durable session persistence after enqueueing a continuation or goal resume. */
   flushSession: (session: LiveSessionLike) => Promise<void>
   /** Run work outside any active agent initiator context (top-level root attribution). */
@@ -242,15 +255,33 @@ export class AutoResumeEngine {
 
   // ── Live session tracking ────────────────────────────────────────────────
 
+  private isTrackableHeader(header: SessionHeaderLike): boolean {
+    if (!isSubagentHeader(header)) return true
+    const config = this.host.getConfig()
+    if (!config.resumeSubagents) return false
+    const depth = typeof header.delegationDepth === 'number' && header.delegationDepth > 0 ? header.delegationDepth : 1
+    return depth <= config.maxSubagentDepth
+  }
+
+  private headerSubagentFields(header: SessionHeaderLike): Pick<ActiveSessionRecord, 'isSubagent' | 'parentSession' | 'delegationDepth'> {
+    if (!isSubagentHeader(header)) return {}
+    const depth = typeof header.delegationDepth === 'number' && header.delegationDepth > 0 ? header.delegationDepth : 1
+    return {
+      isSubagent: true,
+      ...(typeof header.parentSession === 'string' && header.parentSession.length > 0 ? { parentSession: header.parentSession } : {}),
+      delegationDepth: depth,
+    }
+  }
+
   onAgentCreated(agent: LiveAgentLike): void {
-    if (this.disposed || isSubagentHeader(agent.session.header)) return
+    if (this.disposed || !this.isTrackableHeader(agent.session.header)) return
     const title = extractTitle(agent.session)
     if (title !== undefined) this.liveTitles.set(agent.id, title)
     this.syncLiveAgent(agent)
   }
 
   onAgentStatus(agent: LiveAgentLike, status: string): void {
-    if (this.disposed || isSubagentHeader(agent.session.header)) return
+    if (this.disposed || !this.isTrackableHeader(agent.session.header)) return
     if (status === 'running') {
       this.markSessionActive(agent, { hadRunningTurn: true })
     } else if (status === 'idle') {
@@ -271,7 +302,7 @@ export class AutoResumeEngine {
   }
 
   onSessionEvent(session: LiveSessionLike, event: SessionEventLike): void {
-    if (this.disposed || isSubagentHeader(session.header)) return
+    if (this.disposed || !this.isTrackableHeader(session.header)) return
     const sessionId = session.id
     const data = isRecord(event.data) ? event.data : undefined
 
@@ -321,6 +352,7 @@ export class AutoResumeEngine {
               hadRunningTurn: true,
               hadArmedGoal: prev?.hadArmedGoal ?? false,
               awaitingUserInput: false,
+              ...this.headerSubagentFields(session.header),
             }
           }).then(() => this.emitChange())
         }
@@ -393,6 +425,7 @@ export class AutoResumeEngine {
               hadArmedGoal: prev?.hadArmedGoal ?? false,
               awaitingUserInput: awaiting,
               interruptedReason: reasonKind === 'disposed-turn' ? 'disposed' : 'interrupted',
+              ...this.headerSubagentFields(session.header),
             }
           }).then(() => this.emitChange())
           break
@@ -488,8 +521,9 @@ export class AutoResumeEngine {
         startedAt: prev?.startedAt ?? ts,
         updatedAt: ts,
         hadRunningTurn: flags.hadRunningTurn ?? prev?.hadRunningTurn ?? false,
-        hadArmedGoal: flags.hadArmedGoal ?? prev?.hadArmedGoal ?? this.hasArmedGoal(agent),
+        hadArmedGoal: isSubagentHeader(agent.session.header) ? false : (flags.hadArmedGoal ?? prev?.hadArmedGoal ?? this.hasArmedGoal(agent)),
         awaitingUserInput: awaiting,
+        ...this.headerSubagentFields(agent.session.header),
       }
     }).then(() => this.emitChange())
   }
@@ -671,14 +705,57 @@ export class AutoResumeEngine {
       }
     }
 
-    // Prioritize most recently active interrupted sessions first.
-    prepared.sort((a, b) => b.assessment.lastActivityAt - a.assessment.lastActivityAt)
-
-    // Phase 2: Paced execution — apply `staggerMs` and `maxConcurrentResumes` ONLY to actual resumes.
-    const activeWorkers = new Set<Promise<void>>()
-    let launched = 0
-
+    // Phase 2: Paced two-wave execution.
+    // Wave 1: Interrupted continuable subagents/teammates run first, grouped by ascending delegationDepth
+    // (1 -> 2 -> ...) so direct parents are live before nested grandchildren resume.
+    // Wave 2: Top-level sessions run after their resumed children so Lead prompts list already-resumed workers.
+    const subagentByDepth = new Map<number, PreparedRecovery[]>()
+    const topLevelItems: PreparedRecovery[] = []
     for (const item of prepared) {
+      if (item.assessment.isSubagent === true) {
+        const depth = item.assessment.delegationDepth ?? 1
+        const bucket = subagentByDepth.get(depth) ?? []
+        bucket.push(item)
+        subagentByDepth.set(depth, bucket)
+      } else {
+        topLevelItems.push(item)
+      }
+    }
+
+    const resumedChildrenByParent = new Map<string, Array<{ sessionId: string; title?: string }>>()
+    const launchedRef = { count: 0 }
+
+    const depths = [...subagentByDepth.keys()].sort((a, b) => a - b)
+    for (const depth of depths) {
+      const bucket = subagentByDepth.get(depth)!
+      bucket.sort((a, b) => b.assessment.lastActivityAt - a.assessment.lastActivityAt)
+      await this.runRecoveryWave(bucket, resumedChildrenByParent, config, trigger, summary, launchedRef)
+      if (this.disposed || this.stopController.signal.aborted) break
+    }
+
+    topLevelItems.sort((a, b) => b.assessment.lastActivityAt - a.assessment.lastActivityAt)
+    await this.runRecoveryWave(topLevelItems, resumedChildrenByParent, config, trigger, summary, launchedRef)
+
+    summary.completedAt = this.now()
+    await this.store.mutate((doc) => {
+      doc.lastBoot = summary
+    })
+    this.emitChange()
+    return summary
+  }
+
+  private async runRecoveryWave(
+    items: readonly PreparedRecovery[],
+    resumedChildrenByParent: Map<string, Array<{ sessionId: string; title?: string }>>,
+    config: ResolvedAutoResumeConfig,
+    trigger: 'boot' | 'manual',
+    summary: BootSummary,
+    launchedRef: { count: number },
+  ): Promise<void> {
+    if (items.length === 0) return
+    const activeWorkers = new Set<Promise<void>>()
+
+    for (const item of items) {
       if (this.disposed || this.stopController.signal.aborted) break
 
       while (activeWorkers.size >= config.maxConcurrentResumes) {
@@ -687,14 +764,31 @@ export class AutoResumeEngine {
       }
       if (this.disposed || this.stopController.signal.aborted) break
 
-      if (launched > 0 && config.staggerMs > 0) {
+      if (launchedRef.count > 0 && config.staggerMs > 0) {
         await sleep(config.staggerMs, this.stopController.signal)
         if (this.disposed || this.stopController.signal.aborted) break
       }
-      launched += 1
+      launchedRef.count += 1
 
-      const task = this.executePreparedResume(item, config, trigger, summary)
-        .then(() => undefined)
+      const resumedChildren = item.assessment.isSubagent === true
+        ? undefined
+        : resumedChildrenByParent.get(item.sessionId)
+
+      const task = this.executePreparedResume(item, config, trigger, summary, resumedChildren)
+        .then((outcome) => {
+          if (
+            outcome === 'resumed-turn'
+            && item.assessment.isSubagent === true
+            && item.assessment.parentSession !== undefined
+          ) {
+            const list = resumedChildrenByParent.get(item.assessment.parentSession) ?? []
+            list.push({
+              sessionId: item.sessionId,
+              ...(item.assessment.title !== undefined ? { title: item.assessment.title } : {}),
+            })
+            resumedChildrenByParent.set(item.assessment.parentSession, list)
+          }
+        })
         .catch((error) => {
           summary.failed += 1
           this.host.log?.warn(`session "${item.sessionId}" recovery threw: ${String(error)}`)
@@ -704,13 +798,6 @@ export class AutoResumeEngine {
     }
 
     await Promise.allSettled(activeWorkers)
-
-    summary.completedAt = this.now()
-    await this.store.mutate((doc) => {
-      doc.lastBoot = summary
-    })
-    this.emitChange()
-    return summary
   }
 
   private async collectCandidateIds(config: ResolvedAutoResumeConfig, trigger: 'boot' | 'manual'): Promise<string[]> {
@@ -740,8 +827,9 @@ export class AutoResumeEngine {
         let count = 0
         for (const header of persisted) {
           if (count >= maxColdInspect) break
-          if (isSubagentHeader(header)) continue
+          if (!this.isTrackableHeader(header)) continue
           if (this.host.isArchived(header.id)) continue
+          if (typeof header.parentSession === 'string' && header.parentSession.length > 0 && this.host.isArchived(header.parentSession)) continue
           add(header.id)
           count += 1
         }
@@ -800,9 +888,30 @@ export class AutoResumeEngine {
     }
     if (loaded === undefined) return undefined
 
-    const assessment = analyzeSessionLog(loaded.header, loaded.events)
+    const assessment = analyzeSessionLog(loaded.header, loaded.events, {
+      resumeSubagents: config.resumeSubagents,
+      maxSubagentDepth: config.maxSubagentDepth,
+    })
     if (!assessment.eligible || assessment.interruption === 'none') {
       return undefined
+    }
+
+    if (assessment.isSubagent === true) {
+      if (assessment.parentSession === undefined) return undefined
+      if (this.host.isArchived(assessment.parentSession)) {
+        if (fromLedger !== undefined) {
+          summary.skipped += 1
+          await this.recordHistory(sessionId, assessment.title, trigger, 'archived', 'skipped-archived', undefined, true)
+        }
+        return undefined
+      }
+      if (doc.pausedSessions.includes(assessment.parentSession)) {
+        if (fromLedger !== undefined) {
+          summary.skipped += 1
+          await this.recordHistory(sessionId, assessment.title, trigger, 'paused', 'skipped-paused', undefined, true)
+        }
+        return undefined
+      }
     }
 
     if (assessment.interruption === 'disposed-turn' && !config.includeGracefulRestart) {
@@ -886,33 +995,40 @@ export class AutoResumeEngine {
     config: ResolvedAutoResumeConfig,
     trigger: 'boot' | 'manual',
     summary: BootSummary,
+    resumedChildren?: ReadonlyArray<{ sessionId: string; title?: string }>,
   ): Promise<RecoveryOutcome> {
     const { sessionId, assessment } = item
     const now = this.now()
     try {
       const outcome = await this.host.withoutInitiator(() =>
-        this.activateAndResume(sessionId, assessment, config, {
-          canResumeGoal: item.canResumeGoal,
-          canResumeTurn: item.canResumeTurn,
-          attempt: item.attempt,
-        }),
+        this.activateAndResume(
+          sessionId,
+          assessment,
+          config,
+          {
+            canResumeGoal: item.canResumeGoal,
+            canResumeTurn: item.canResumeTurn,
+            attempt: item.attempt,
+          },
+          resumedChildren,
+        ),
       )
 
       if (outcome === 'skipped-busy' || outcome === 'skipped-no-work') {
         summary.skipped += 1
-        await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, outcome)
+        await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, outcome, undefined, assessment.isSubagent)
         return outcome
       }
 
       await this.recordBreakerAttempt(sessionId, config, now)
       summary.resumed += 1
-      await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, outcome)
-      this.host.log?.info(`recovered session "${sessionId}" (${outcome})`)
+      await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, outcome, undefined, assessment.isSubagent)
+      this.host.log?.info(`recovered ${assessment.isSubagent ? 'subagent ' : ''}session "${sessionId}" (${outcome})`)
       return outcome
     } catch (error) {
       summary.failed += 1
       const detail = error instanceof Error ? error.message : String(error)
-      await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, 'failed', detail)
+      await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, 'failed', detail, assessment.isSubagent)
       this.host.log?.warn(`failed to recover session "${sessionId}": ${detail}`)
       return 'failed'
     }
@@ -923,7 +1039,22 @@ export class AutoResumeEngine {
     assessment: SessionRecoveryAssessment,
     config: ResolvedAutoResumeConfig,
     plan: { canResumeGoal: boolean; canResumeTurn: boolean; attempt: number },
+    resumedChildren?: ReadonlyArray<{ sessionId: string; title?: string }>,
   ): Promise<RecoveryOutcome> {
+    if (assessment.isSubagent === true) {
+      if (!plan.canResumeTurn || assessment.parentSession === undefined || this.host.resumeSubagent === undefined) {
+        return 'skipped-no-work'
+      }
+      return this.host.resumeSubagent({
+        parentSessionId: assessment.parentSession,
+        childSessionId: sessionId,
+        text: config.subagentContinuePrompt,
+        reason: assessment.interruption,
+        attempt: plan.attempt,
+        signal: this.stopController.signal,
+      })
+    }
+
     const agent = await this.host.resolveAgent(sessionId)
     if (this.disposed || this.stopController.signal.aborted) return 'skipped-no-work'
 
@@ -958,8 +1089,11 @@ export class AutoResumeEngine {
 
     // 3. Resume an interrupted normal conversation with our continuation prompt.
     if (plan.canResumeTurn) {
+      const promptText = resumedChildren !== undefined && resumedChildren.length > 0
+        ? `${config.continuePrompt}${formatParentResumedChildrenNote(resumedChildren)}`
+        : config.continuePrompt
       const message = createUserMessage({
-        content: [{ type: 'text', text: config.continuePrompt }],
+        content: [{ type: 'text', text: promptText }],
         source: {
           kind: 'user',
           autoResume: true,
@@ -1026,6 +1160,7 @@ export class AutoResumeEngine {
     interruption: string,
     outcome: RecoveryOutcome,
     detail?: string,
+    isSubagent?: boolean,
   ): Promise<void> {
     const entry: RecoveryHistoryEntry = {
       id: randomUUID().slice(0, 8),
@@ -1036,6 +1171,7 @@ export class AutoResumeEngine {
       interruption,
       outcome,
       ...(detail !== undefined ? { detail } : {}),
+      ...(isSubagent === true ? { isSubagent: true } : {}),
     }
     await this.store.mutate((doc) => {
       doc.history.push(entry)

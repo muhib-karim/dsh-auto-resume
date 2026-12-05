@@ -47,6 +47,8 @@ function createFakeHost(
     ...configOverrides,
   }
   const followups: Array<{ sessionId: string; message: unknown }> = []
+  const subagentResumes: Array<{ parentSessionId: string; childSessionId: string; text: string; reason: string; attempt: number }> = []
+  const callOrder: string[] = []
   const goalResumes: Array<{ sessionId: string; id: string; revision: number }> = []
   const flushed: string[] = []
   const liveAgents = new Map<string, LiveAgentLike>()
@@ -75,6 +77,7 @@ function createFakeHost(
         },
       },
       followup: (message: unknown) => {
+        callOrder.push(`parent:${id}`)
         followups.push({ sessionId: id, message })
       },
     }
@@ -96,6 +99,11 @@ function createFakeHost(
       return rec === undefined ? undefined : { header: rec.header, events: rec.events }
     },
     resolveAgent: async (id) => buildAgent(id),
+    resumeSubagent: async (req) => {
+      callOrder.push(`subagent:${req.childSessionId}`)
+      subagentResumes.push(req)
+      return 'resumed-turn'
+    },
     flushSession: async (s) => { flushed.push(s.id) },
     withoutInitiator: async (fn) => fn(),
     isArchived: (id) => sessions[id]?.archived === true,
@@ -114,6 +122,8 @@ function createFakeHost(
   return {
     bridge,
     followups,
+    subagentResumes,
+    callOrder,
     goalResumes,
     flushed,
     setConfig: (patch: Partial<ResolvedAutoResumeConfig>) => { config = { ...config, ...patch } },
@@ -378,5 +388,215 @@ describe('AutoResumeEngine', () => {
     const singleOutcome = await engine.resumeSession('hit-1')
     expect(singleOutcome).toBe('resumed-turn')
     await engine.dispose()
+  })
+
+  it('resumes interrupted continuable subagents before their parent and enriches the parent prompt', async () => {
+    const store = await makeStore()
+    const now = 1_700_000_000_000
+    const sessions: Record<string, FakeSessionRecord> = {
+      'lead-1': {
+        header: { id: 'lead-1', createdAt: now - 30_000 },
+        events: [
+          { seq: 0, type: 'session/title', time: now - 25_000, data: { title: 'Main Feature' } },
+          { seq: 1, type: 'turn/start', time: now - 20_000, data: { turn: 1 } },
+        ],
+      },
+      'tm-1': {
+        header: { id: 'tm-1', origin: 'subagent', parentSession: 'lead-1', delegationDepth: 1, createdAt: now - 24_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 24_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Backend Worker' } },
+          { seq: 1, type: 'turn/start', time: now - 15_000, data: { turn: 1 } },
+          { seq: 2, type: 'turn/end', time: now - 5_000, data: { turn: 1, reason: { kind: 'aborted', reason: { kind: 'disposed' } } } },
+        ],
+      },
+      'tm-done': {
+        header: { id: 'tm-done', origin: 'subagent', parentSession: 'lead-1', delegationDepth: 1, createdAt: now - 24_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 24_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Finished Worker' } },
+          { seq: 1, type: 'turn/start', time: now - 18_000, data: { turn: 1 } },
+          { seq: 2, type: 'turn/end', time: now - 12_000, data: { turn: 1, reason: { kind: 'completed' } } },
+        ],
+      },
+    }
+
+    const host = createFakeHost(sessions)
+    const engine = new AutoResumeEngine(store, host.bridge, () => now)
+    await engine.initialize()
+    const summary = await engine.scanAndResume('boot')
+
+    expect(summary.resumed).toBe(2)
+    expect(host.subagentResumes).toHaveLength(1)
+    expect(host.subagentResumes[0]!.parentSessionId).toBe('lead-1')
+    expect(host.subagentResumes[0]!.childSessionId).toBe('tm-1')
+    expect(host.subagentResumes[0]!.text).toBe(DEFAULT_CONFIG.subagentContinuePrompt)
+
+    expect(host.followups).toHaveLength(1)
+    expect(host.followups[0]!.sessionId).toBe('lead-1')
+    const parentText = (host.followups[0]!.message as { content: Array<{ text: string }> }).content[0]!.text
+    expect(parentText).toContain(DEFAULT_CONFIG.continuePrompt)
+    expect(parentText).toContain('tm-1')
+    expect(parentText).toContain('Backend Worker')
+
+    // Subagent MUST be resumed before parent Lead so parent knows which children are already running.
+    expect(host.callOrder).toEqual(['subagent:tm-1', 'parent:lead-1'])
+    await engine.dispose()
+  })
+
+  it('resumes interrupted teammate when parent Lead finished its turn and is waiting', async () => {
+    const store = await makeStore()
+    const now = 1_700_000_000_000
+    const sessions: Record<string, FakeSessionRecord> = {
+      'lead-idle': {
+        header: { id: 'lead-idle', createdAt: now - 30_000 },
+        events: [
+          { seq: 0, type: 'turn/start', time: now - 20_000, data: { turn: 1 } },
+          { seq: 1, type: 'turn/end', time: now - 18_000, data: { turn: 1, reason: { kind: 'completed' } } },
+        ],
+      },
+      'tm-bg': {
+        header: { id: 'tm-bg', origin: 'subagent', parentSession: 'lead-idle', delegationDepth: 1, createdAt: now - 19_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 19_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'BG Teammate' } },
+          { seq: 1, type: 'turn/start', time: now - 10_000, data: { turn: 1 } },
+        ],
+      },
+    }
+
+    const host = createFakeHost(sessions)
+    const engine = new AutoResumeEngine(store, host.bridge, () => now)
+    await engine.initialize()
+    const summary = await engine.scanAndResume('boot')
+
+    expect(summary.resumed).toBe(1)
+    expect(host.subagentResumes).toHaveLength(1)
+    expect(host.subagentResumes[0]!.childSessionId).toBe('tm-bg')
+    expect(host.followups).toHaveLength(0)
+    await engine.dispose()
+  })
+
+  it('resumes nested subagents shallower-first and respects resumeSubagents, maxSubagentDepth, and parent pause/archive', async () => {
+    const store = await makeStore()
+    const now = 1_700_000_000_000
+    const sessions: Record<string, FakeSessionRecord> = {
+      'root-1': {
+        header: { id: 'root-1', createdAt: now - 30_000 },
+        events: [
+          { seq: 0, type: 'turn/start', time: now - 25_000, data: { turn: 1 } },
+          { seq: 1, type: 'turn/end', time: now - 24_000, data: { turn: 1, reason: { kind: 'completed' } } },
+        ],
+      },
+      'd1': {
+        header: { id: 'd1', origin: 'subagent', parentSession: 'root-1', delegationDepth: 1, createdAt: now - 20_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 20_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Depth 1' } },
+          { seq: 1, type: 'turn/start', time: now - 15_000, data: { turn: 1 } },
+        ],
+      },
+      'd2': {
+        header: { id: 'd2', origin: 'subagent', parentSession: 'd1', delegationDepth: 2, createdAt: now - 14_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 14_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Depth 2' } },
+          { seq: 1, type: 'turn/start', time: now - 10_000, data: { turn: 1 } },
+        ],
+      },
+      'd4': {
+        header: { id: 'd4', origin: 'subagent', parentSession: 'd2', delegationDepth: 4, createdAt: now - 9_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 9_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Too Deep' } },
+          { seq: 1, type: 'turn/start', time: now - 8_000, data: { turn: 1 } },
+        ],
+      },
+      'arch-parent': {
+        header: { id: 'arch-parent', createdAt: now - 30_000 },
+        events: [{ seq: 0, type: 'turn/start', time: now - 20_000, data: { turn: 1 } }],
+        archived: true,
+      },
+      'arch-child': {
+        header: { id: 'arch-child', origin: 'subagent', parentSession: 'arch-parent', delegationDepth: 1, createdAt: now - 19_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 19_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Archived Child' } },
+          { seq: 1, type: 'turn/start', time: now - 10_000, data: { turn: 1 } },
+        ],
+      },
+      'paused-parent': {
+        header: { id: 'paused-parent', createdAt: now - 30_000 },
+        events: [{ seq: 0, type: 'turn/start', time: now - 20_000, data: { turn: 1 } }],
+      },
+      'paused-child': {
+        header: { id: 'paused-child', origin: 'subagent', parentSession: 'paused-parent', delegationDepth: 1, createdAt: now - 19_000 },
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: now - 19_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Paused Child' } },
+          { seq: 1, type: 'turn/start', time: now - 10_000, data: { turn: 1 } },
+        ],
+      },
+    }
+
+    // With resumeSubagents: false, zero subagents resume.
+    const hostOff = createFakeHost(sessions, { resumeSubagents: false })
+    const engineOff = new AutoResumeEngine(await makeStore(), hostOff.bridge, () => now)
+    await engineOff.initialize()
+    await engineOff.setSessionPaused('paused-parent', true)
+    const offRes = await engineOff.scanAndResume('boot')
+    expect(offRes.resumed).toBe(0)
+    expect(hostOff.subagentResumes).toHaveLength(0)
+    await engineOff.dispose()
+
+    // With resumeSubagents: true, d1 runs BEFORE d2, while d4, arch-child, and paused-child are skipped.
+    const hostOn = createFakeHost(sessions, { resumeSubagents: true, maxSubagentDepth: 3 })
+    const engineOn = new AutoResumeEngine(store, hostOn.bridge, () => now)
+    await engineOn.initialize()
+    await engineOn.setSessionPaused('paused-parent', true)
+    const onRes = await engineOn.scanAndResume('boot')
+    expect(onRes.resumed).toBe(2)
+    expect(hostOn.callOrder).toEqual(['subagent:d1', 'subagent:d2'])
+    await engineOn.dispose()
+  })
+
+  it('tracks live subagents across graceful restart and applies per-subagent circuit breaker', async () => {
+    const store = await makeStore()
+    let clock = 1_700_000_000_000
+    const childHeader = { id: 'sub-live', origin: 'subagent', parentSession: 'lead-x', delegationDepth: 1, createdAt: clock - 20_000 }
+    const sessions: Record<string, FakeSessionRecord> = {
+      'lead-x': {
+        header: { id: 'lead-x', createdAt: clock - 30_000 },
+        events: [
+          { seq: 0, type: 'turn/start', time: clock - 25_000, data: { turn: 1 } },
+          { seq: 1, type: 'turn/end', time: clock - 22_000, data: { turn: 1, reason: { kind: 'completed' } } },
+        ],
+      },
+      'sub-live': {
+        header: childHeader,
+        events: [
+          { seq: 0, type: 'subagent/descriptor', time: clock - 20_000, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Tracked Teammate' } },
+          { seq: 1, type: 'turn/start', time: clock - 15_000, data: { turn: 1 } },
+          { seq: 2, type: 'turn/end', time: clock - 5_000, data: { turn: 1, reason: { kind: 'aborted', reason: { kind: 'disposed' } } } },
+        ],
+      },
+    }
+
+    const host1 = createFakeHost(sessions, { maxAutoResumesPerSession: 1, cooldownWindowMinutes: 15 })
+    const engine1 = new AutoResumeEngine(store, host1.bridge, () => clock)
+    await engine1.initialize()
+    engine1.onSessionEvent({ id: 'sub-live', header: childHeader }, { seq: 1, type: 'turn/start', time: clock - 15_000, data: { turn: 1 } })
+    engine1.onSessionEvent({ id: 'sub-live', header: childHeader }, { seq: 2, type: 'turn/end', time: clock - 5_000, data: { turn: 1, reason: { kind: 'aborted', reason: { kind: 'disposed' } } } })
+    await engine1.dispose()
+
+    const saved = store.snapshot().activeSessions['sub-live']
+    expect(saved?.isSubagent).toBe(true)
+    expect(saved?.parentSession).toBe('lead-x')
+    expect(saved?.delegationDepth).toBe(1)
+    expect(saved?.interruptedReason).toBe('disposed')
+
+    const store2 = new AutoResumeStore(store.filePath)
+    const host2 = createFakeHost(sessions, { maxAutoResumesPerSession: 1, cooldownWindowMinutes: 15 })
+    const engine2 = new AutoResumeEngine(store2, host2.bridge, () => clock)
+    await engine2.initialize()
+    const r1 = await engine2.scanAndResume('boot')
+    expect(r1.resumed).toBe(1)
+    clock += 30_000
+    const r2 = await engine2.scanAndResume('boot')
+    expect(r2.resumed).toBe(0)
+    expect(r2.circuitBroken).toBe(1)
+    await engine2.dispose()
   })
 })

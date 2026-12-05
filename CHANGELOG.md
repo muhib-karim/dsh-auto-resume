@@ -2,6 +2,14 @@
 
 All notable changes to DSH Auto Resume are documented in this file.
 
+## [0.2.3] - 2026-12-06
+
+### Added
+- Automatic restart recovery for interrupted continuable DSH subagents and Agent Team teammates (`resumeSubagents`, `maxSubagentDepth`, and `subagentContinuePrompt` volatile settings across all 8 languages, CLI, Web/Desktop card, and DSH-Go console).
+- Two-wave recovery ordering: interrupted continuable subagents/teammates resume shallower-first via `ctx.subagents` (with direct parent activation when needed) before top-level parent sessions, and parent continuation prompts list auto-resumed child workers to avoid duplicate spawns.
+- Full guardrails for subagents: completed and one-shot subagents are never woken, children of paused or archived parents are skipped, and per-subagent crash-loop circuit breakers apply cleanly.
+- `/auto-resume subagents [on|off]` slash command and status line reporting.
+
 ## [0.2.2] - 2026-12-05
 
 ### Security

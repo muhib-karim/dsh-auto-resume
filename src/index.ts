@@ -8,8 +8,9 @@
  * @module dsh-auto-resume
  */
 
+import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
-import { CORDIS_PLUGIN_NAME, LOG_PREFIX } from './brand.ts'
+import { AUTO_RESUME_RPC_PREFIX, CORDIS_PLUGIN_NAME, LOG_PREFIX } from './brand.ts'
 import { registerAutoResumeCommands } from './commands.ts'
 import {
   Config,
@@ -35,7 +36,10 @@ export {
   PLUGIN_PACKAGE_NAME,
   PLUGIN_DISPLAY_NAME,
   CORDIS_PLUGIN_NAME,
+  AUTO_RESUME_RPC_PREFIX,
   DEFAULT_CONTINUE_PROMPT,
+  DEFAULT_SUBAGENT_CONTINUE_PROMPT,
+  formatParentResumedChildrenNote,
 } from './brand.ts'
 export {
   Config,
@@ -59,6 +63,8 @@ export {
   type SessionEventLike,
   type SessionRecoveryAssessment,
   type InterruptionKind,
+  type AnalyzeSessionOptions,
+  type SubagentDescriptorMode,
   type DurableGoalSummary,
 } from './analyzer.ts'
 export {
@@ -80,6 +86,7 @@ export {
   type LiveAgentLike,
   type LiveSessionLike,
   type GoalViewLike,
+  type SubagentResumeRequest,
 } from './recovery.ts'
 export { executeAutoResumeCommand, registerAutoResumeCommands } from './commands.ts'
 export {
@@ -111,7 +118,7 @@ interface SessionsServiceLike {
 interface SessionControllerLike {
   resolveAgent: (sessionId: string) => Promise<{ agent: LiveAgentLike } | { error: Error }>
   list?: (request?: Record<string, unknown>, signal?: AbortSignal) => Promise<{
-    items: Array<{ sessionId: string; createdAt?: number; updatedAt?: number; origin?: string; delegationDepth?: number }>
+    items: Array<{ sessionId: string; createdAt?: number; updatedAt?: number; origin?: string; parentSession?: string; parentSessionId?: string; delegationDepth?: number }>
   }>
 }
 
@@ -138,6 +145,47 @@ interface SessionPersistenceLike {
     access: 'read' | 'write',
     options?: { signal?: AbortSignal },
   ) => Promise<SessionPersistenceHandleLike>
+}
+
+const DELIVER_SUBAGENT_PROMPT = Symbol.for('dsh.subagent.deliverPrompt')
+
+interface SubagentsServiceLike {
+  [DELIVER_SUBAGENT_PROMPT]?: (
+    parent: LiveAgentLike,
+    childId: string,
+    content: Array<{ type: 'text'; text: string }>,
+    source: Record<string, unknown>,
+    signal: AbortSignal,
+    delivery: 'queue' | 'steer',
+  ) => Promise<string>
+  prompt?: (
+    request: {
+      parentSessionId: string
+      childSessionId: string
+      mode: 'continuable'
+      delivery: 'queue' | 'steer'
+      requestId: string
+      content: Array<{ type: 'text'; text: string }>
+    },
+    signal: AbortSignal,
+  ) => Promise<{ messageId: string }>
+}
+
+function isNonResumableSubagentError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const rec = error as { code?: unknown; message?: unknown }
+  const code = typeof rec.code === 'string' ? rec.code : ''
+  if (
+    code === 'NOT_RESUMABLE'
+    || code === 'UNAUTHORIZED'
+    || code === 'subagent/not-resumable'
+    || code === 'subagent/unauthorized'
+    || code === 'session/agent-busy'
+  ) {
+    return true
+  }
+  const msg = typeof rec.message === 'string' ? rec.message : ''
+  return msg.includes('cannot be resumed') || msg.includes('owned by subagent routing')
 }
 
 interface GoalsServiceLike {
@@ -216,6 +264,11 @@ export function apply(ctx: Context, rawConfig: RawAutoResumeConfig = {}): void {
               id: item.sessionId,
               ...(item.createdAt !== undefined ? { createdAt: item.createdAt } : {}),
               ...(item.origin !== undefined ? { origin: item.origin } : {}),
+              ...(item.parentSessionId !== undefined
+                ? { parentSession: item.parentSessionId }
+                : item.parentSession !== undefined
+                  ? { parentSession: item.parentSession }
+                  : {}),
               ...(item.delegationDepth !== undefined ? { delegationDepth: item.delegationDepth } : {}),
             }))
           }
@@ -280,6 +333,63 @@ export function apply(ctx: Context, rawConfig: RawAutoResumeConfig = {}): void {
       }
       const handle = await getAgents().resume({ resumeSessionId: sessionId })
       return handle.agent
+    },
+
+    resumeSubagent: async ({ parentSessionId, childSessionId, text, reason, attempt, signal }) => {
+      const liveChild = getAgents().get(childSessionId)
+      if (liveChild !== undefined && liveChild.status !== 'idle') return 'skipped-busy'
+
+      const subagents = getService<SubagentsServiceLike>('subagents')
+      if (subagents === undefined) return 'skipped-no-work'
+
+      let parent = getAgents().get(parentSessionId)
+      if (parent === undefined) {
+        try {
+          parent = await bridge.resolveAgent(parentSessionId)
+        } catch (error) {
+          if (isNonResumableSubagentError(error)) return 'skipped-no-work'
+          throw error
+        }
+      }
+
+      const activeSignal = signal ?? new AbortController().signal
+      try {
+        const deliver = subagents[DELIVER_SUBAGENT_PROMPT]
+        if (typeof deliver === 'function') {
+          await deliver.call(
+            subagents,
+            parent,
+            childSessionId,
+            [{ type: 'text', text }],
+            { kind: 'user', autoResume: true, reason, attempt },
+            activeSignal,
+            'queue',
+          )
+        } else if (typeof subagents.prompt === 'function') {
+          await subagents.prompt(
+            {
+              parentSessionId,
+              childSessionId,
+              mode: 'continuable',
+              delivery: 'queue',
+              requestId: `${AUTO_RESUME_RPC_PREFIX}${randomUUID()}`,
+              content: [{ type: 'text', text }],
+            },
+            activeSignal,
+          )
+        } else {
+          return 'skipped-no-work'
+        }
+      } catch (error) {
+        if (isNonResumableSubagentError(error)) return 'skipped-no-work'
+        throw error
+      }
+
+      const childSession = getSessions().get(childSessionId)
+      if (childSession !== undefined) {
+        await bridge.flushSession(childSession)
+      }
+      return 'resumed-turn'
     },
 
     flushSession: async (session) => {

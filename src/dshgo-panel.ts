@@ -213,6 +213,8 @@ export function buildPanelData(
     includeGracefulRestart: c.includeGracefulRestart,
     includeColdScan: c.includeColdScan,
     skipAwaitingUserInput: c.skipAwaitingUserInput,
+    resumeSubagents: c.resumeSubagents,
+    maxSubagentDepth: c.maxSubagentDepth,
     startupDelaySeconds: c.startupDelaySeconds,
     maxConcurrentResumes: c.maxConcurrentResumes,
     maxAutoResumesPerSession: c.maxAutoResumesPerSession,
@@ -422,6 +424,12 @@ export function buildPanelView(
               onChange: 'setSkipAwaiting',
             },
             {
+              type: 'toggle',
+              label: t(locale, 'toggleResumeSubagents'),
+              bind: 'data.resumeSubagents',
+              onChange: 'setResumeSubagents',
+            },
+            {
               type: 'list',
               items: { $: 'data.webUtilityRows' },
             },
@@ -516,6 +524,12 @@ export function buildPanelView(
           bind: 'data.includeColdScan',
           onChange: 'setColdScan',
         },
+        {
+          type: 'toggle',
+          label: t(locale, 'toggleResumeSubagents'),
+          bind: 'data.resumeSubagents',
+          onChange: 'setResumeSubagents',
+        },
       ],
     },
     {
@@ -549,6 +563,15 @@ export function buildPanelView(
           max: 10,
           step: 1,
           onChange: 'setMaxGuard',
+        },
+        {
+          type: 'stepper',
+          label: t(locale, 'labelMaxSubagentDepth'),
+          bind: 'data.maxSubagentDepth',
+          min: 1,
+          max: 10,
+          step: 1,
+          onChange: 'setMaxSubagentDepth',
         },
       ],
     },
@@ -662,6 +685,17 @@ export function registerDshGoPanel(ctx: Context, deps: DshGoPanelDeps): void {
         setColdScan: async (scope, event) => {
           const next = readBoolArg(event) ?? !deps.engine.getStatus().config.includeColdScan
           await deps.updateConfig({ includeColdScan: next })
+          return { patch: buildPanelData(deps.engine.getStatus(), panelLocale(deps, undefined, scope, event), scope) }
+        },
+        setResumeSubagents: async (scope, event) => {
+          const next = readBoolArg(event) ?? !deps.engine.getStatus().config.resumeSubagents
+          await deps.updateConfig({ resumeSubagents: next })
+          return { patch: buildPanelData(deps.engine.getStatus(), panelLocale(deps, undefined, scope, event), scope) }
+        },
+        setMaxSubagentDepth: async (scope, event) => {
+          const n = readNumberArg(event)
+          if (n === undefined) return {}
+          await deps.updateConfig({ maxSubagentDepth: Math.min(10, Math.max(1, Math.round(n))) })
           return { patch: buildPanelData(deps.engine.getStatus(), panelLocale(deps, undefined, scope, event), scope) }
         },
         setStartupDelay: async (scope, event) => {

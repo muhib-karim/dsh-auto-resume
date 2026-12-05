@@ -99,6 +99,7 @@ export async function executeAutoResumeCommand(
           `${t(locale, 'cmdHelpTitle')}`,
           '• /auto-resume [status]         查看当前状态、运行中对话与上次恢复结果',
           '• /auto-resume on | off         开启或暂停引擎重启后自动续跑',
+          '• /auto-resume subagents on|off 开启或关闭子代理与团队成员自动续跑',
           '• /auto-resume now              立即扫描并恢复被打断的对话或活跃目标',
           '• /auto-resume resume <id>      手动尝试恢复指定会话 ID',
           '• /auto-resume pause            将当前对话排除在自动续跑之外',
@@ -111,6 +112,7 @@ export async function executeAutoResumeCommand(
           `${t(locale, 'cmdHelpTitle')}`,
           '• /auto-resume [status]         Show status, tracked runs, and last boot summary',
           '• /auto-resume on | off         Enable or pause automatic recovery after restarts',
+          '• /auto-resume subagents on|off Enable or disable subagent & teammate auto-resume',
           '• /auto-resume now              Scan and resume interrupted chats / active goals now',
           '• /auto-resume resume <id>      Manually inspect and resume a single session ID',
           '• /auto-resume pause            Exclude the current conversation from auto-resume',
@@ -130,6 +132,34 @@ export async function executeAutoResumeCommand(
   if (sub === 'off' || sub === 'disable') {
     await deps.updateConfig({ enabled: false })
     return { kind: 'success', text: t(locale, 'cmdDisabled') }
+  }
+
+  if (sub === 'subagents' || sub === 'teammates') {
+    const flag = (tokens[1] ?? '').toLowerCase()
+    if (flag === 'on' || flag === 'enable' || flag === 'true') {
+      await deps.updateConfig({ resumeSubagents: true })
+      return {
+        kind: 'success',
+        text: locale === 'zh'
+          ? '已开启子代理与团队成员自动续跑。'
+          : 'Subagent & teammate auto-resume is now ON.',
+      }
+    }
+    if (flag === 'off' || flag === 'disable' || flag === 'false') {
+      await deps.updateConfig({ resumeSubagents: false })
+      return {
+        kind: 'success',
+        text: locale === 'zh'
+          ? '已关闭子代理与团队成员自动续跑。'
+          : 'Subagent & teammate auto-resume is now OFF.',
+      }
+    }
+    return {
+      kind: 'success',
+      text: locale === 'zh'
+        ? `子代理自动续跑: ${status.config.resumeSubagents ? '开启' : '关闭'}（最大深度 ${status.config.maxSubagentDepth}）`
+        : `Subagents: ${status.config.resumeSubagents ? 'on' : 'off'} (max depth ${status.config.maxSubagentDepth})`,
+    }
   }
 
   if (sub === 'now' || sub === 'scan' || sub === 'run') {
@@ -215,8 +245,8 @@ export async function executeAutoResumeCommand(
         ? `追踪运行中: ${status.trackedSessions.length} · 已排除: ${status.pausedSessions.length} · 熔断: ${status.circuitBrokenSessions.length}`
         : `Tracked running: ${status.trackedSessions.length} · Excluded: ${status.pausedSessions.length} · Circuit-broken: ${status.circuitBrokenSessions.length}`,
       locale === 'zh'
-        ? `策略: 启动延迟 ${c.startupDelaySeconds}s · 最大并发 ${c.maxConcurrentResumes} · 时效 ${c.maxAgeMinutes}m · 防循环上限 ${c.maxAutoResumesPerSession}/${c.cooldownWindowMinutes}m`
-        : `Policy: boot delay ${c.startupDelaySeconds}s · max concurrent ${c.maxConcurrentResumes} · max age ${c.maxAgeMinutes}m · breaker ${c.maxAutoResumesPerSession}/${c.cooldownWindowMinutes}m`,
+        ? `策略: 启动延迟 ${c.startupDelaySeconds}s · 最大并发 ${c.maxConcurrentResumes} · 时效 ${c.maxAgeMinutes}m · 防循环上限 ${c.maxAutoResumesPerSession}/${c.cooldownWindowMinutes}m · 子代理 ${c.resumeSubagents ? `开启(深度≤${c.maxSubagentDepth})` : '关闭'}`
+        : `Policy: boot delay ${c.startupDelaySeconds}s · max concurrent ${c.maxConcurrentResumes} · max age ${c.maxAgeMinutes}m · breaker ${c.maxAutoResumesPerSession}/${c.cooldownWindowMinutes}m · Subagents: ${c.resumeSubagents ? `on (depth ≤${c.maxSubagentDepth})` : 'off'}`,
     ]
     if (status.lastBoot !== undefined) {
       const b = status.lastBoot

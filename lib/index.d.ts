@@ -25,6 +25,8 @@ interface RawAutoResumeConfig {
   includeGracefulRestart?: MaybeVolatile<boolean>;
   includeColdScan?: MaybeVolatile<boolean>;
   skipAwaitingUserInput?: MaybeVolatile<boolean>;
+  resumeSubagents?: MaybeVolatile<boolean>;
+  maxSubagentDepth?: MaybeVolatile<number>;
   startupDelaySeconds?: MaybeVolatile<number>;
   staggerMs?: MaybeVolatile<number>;
   maxConcurrentResumes?: MaybeVolatile<number>;
@@ -32,6 +34,7 @@ interface RawAutoResumeConfig {
   maxAutoResumesPerSession?: MaybeVolatile<number>;
   cooldownWindowMinutes?: MaybeVolatile<number>;
   continuePrompt?: MaybeVolatile<string>;
+  subagentContinuePrompt?: MaybeVolatile<string>;
   locale?: MaybeVolatile<LocalePreference>;
   panelLayout?: MaybeVolatile<PanelLayout>;
   panelAccent?: MaybeVolatile<PanelAccent>;
@@ -43,6 +46,8 @@ interface ResolvedAutoResumeConfig {
   includeGracefulRestart: boolean;
   includeColdScan: boolean;
   skipAwaitingUserInput: boolean;
+  resumeSubagents: boolean;
+  maxSubagentDepth: number;
   startupDelaySeconds: number;
   staggerMs: number;
   maxConcurrentResumes: number;
@@ -50,6 +55,7 @@ interface ResolvedAutoResumeConfig {
   maxAutoResumesPerSession: number;
   cooldownWindowMinutes: number;
   continuePrompt: string;
+  subagentContinuePrompt: string;
   locale: LocalePreference;
   panelLayout: PanelLayout;
   panelAccent: PanelAccent;
@@ -74,6 +80,8 @@ declare const Config: z<Schemastery.ObjectS<NoInfer<{
   includeGracefulRestart: z<boolean, boolean, "volatile-defined">;
   includeColdScan: z<boolean, boolean, "volatile-defined">;
   skipAwaitingUserInput: z<boolean, boolean, "volatile-defined">;
+  resumeSubagents: z<boolean, boolean, "volatile-defined">;
+  maxSubagentDepth: z<number, number, "volatile-defined">;
   startupDelaySeconds: z<number, number, "volatile-defined">;
   staggerMs: z<number, number, "volatile-defined">;
   maxConcurrentResumes: z<number, number, "volatile-defined">;
@@ -81,6 +89,7 @@ declare const Config: z<Schemastery.ObjectS<NoInfer<{
   maxAutoResumesPerSession: z<number, number, "volatile-defined">;
   cooldownWindowMinutes: z<number, number, "volatile-defined">;
   continuePrompt: z<string, string, "volatile-defined">;
+  subagentContinuePrompt: z<string, string, "volatile-defined">;
   locale: z<"auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "volatile-defined">;
   panelLayout: z<"tabs" | "compact", "tabs" | "compact", "volatile-defined">;
   panelAccent: z<"green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "volatile-defined">;
@@ -90,6 +99,8 @@ declare const Config: z<Schemastery.ObjectS<NoInfer<{
   includeGracefulRestart: z<boolean, boolean, "volatile-defined">;
   includeColdScan: z<boolean, boolean, "volatile-defined">;
   skipAwaitingUserInput: z<boolean, boolean, "volatile-defined">;
+  resumeSubagents: z<boolean, boolean, "volatile-defined">;
+  maxSubagentDepth: z<number, number, "volatile-defined">;
   startupDelaySeconds: z<number, number, "volatile-defined">;
   staggerMs: z<number, number, "volatile-defined">;
   maxConcurrentResumes: z<number, number, "volatile-defined">;
@@ -97,6 +108,7 @@ declare const Config: z<Schemastery.ObjectS<NoInfer<{
   maxAutoResumesPerSession: z<number, number, "volatile-defined">;
   cooldownWindowMinutes: z<number, number, "volatile-defined">;
   continuePrompt: z<string, string, "volatile-defined">;
+  subagentContinuePrompt: z<string, string, "volatile-defined">;
   locale: z<"auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "volatile-defined">;
   panelLayout: z<"tabs" | "compact", "tabs" | "compact", "volatile-defined">;
   panelAccent: z<"green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "volatile-defined">;
@@ -106,7 +118,13 @@ declare const PLUGIN_VERSION: string;
 declare const PLUGIN_PACKAGE_NAME = "dsh-auto-resume";
 declare const PLUGIN_DISPLAY_NAME = "DSH Auto Resume";
 declare const CORDIS_PLUGIN_NAME = "auto-resume";
+declare const AUTO_RESUME_RPC_PREFIX = "dsh-auto-resume:";
 declare const DEFAULT_CONTINUE_PROMPT = "The engine restarted while this turn was in progress. Check the current workspace, files, and prior tool outputs before repeating any side-effecting step, then continue and finish the task.";
+declare const DEFAULT_SUBAGENT_CONTINUE_PROMPT = "The engine restarted while this subagent/teammate task was in progress. Check the current workspace, files, and prior tool outputs before repeating any side-effecting step, finish your assigned task, and report back to your parent/lead agent.";
+declare function formatParentResumedChildrenNote(children: ReadonlyArray<{
+  sessionId: string;
+  title?: string;
+}>): string;
 /**
  * Pure, deterministic session event-log analyzer.
  *
@@ -146,10 +164,25 @@ interface DurableGoalSummary {
   roundsStarted: number;
   maxGoalRounds: number;
 }
+type SubagentDescriptorMode = 'continuable' | 'one-shot' | 'external' | 'unknown';
+interface AnalyzeSessionOptions {
+  /** Allow evaluating continuable child subagents & teammates (default: false for backwards compatibility). */
+  resumeSubagents?: boolean;
+  /** Maximum subagent delegation depth to evaluate when `resumeSubagents` is enabled (default: 3). */
+  maxSubagentDepth?: number;
+}
 interface SessionRecoveryAssessment {
   sessionId: string;
   eligible: boolean;
-  ineligibleReason?: 'subagent' | 'blank';
+  ineligibleReason?: 'subagent' | 'subagent-one-shot' | 'subagent-depth' | 'blank';
+  /** True when the header represents a delegated subagent or Agent Team teammate. */
+  isSubagent?: boolean;
+  /** Direct parent session ID when this session is a delegated child. */
+  parentSession?: string;
+  /** Delegation nesting depth (1 = direct child/teammate). */
+  delegationDepth?: number;
+  /** Subagent continuation mode from `subagent/descriptor`, when present. */
+  subagentMode?: SubagentDescriptorMode;
   interruption: InterruptionKind;
   /** True when the turn itself was interrupted (unclosed, interrupted, or disposed). */
   hasInterruptedTurn: boolean;
@@ -181,7 +214,7 @@ declare function isAutoResumeMessageData(data: unknown): boolean;
 /** Whether a `user/message` payload represents genuine human input (clears crash-loop breaker). */
 declare function isHumanUserMessageData(data: unknown): boolean;
 /** Analyze a session's header and ordered event log to determine recovery eligibility. */
-declare function analyzeSessionLog(header: SessionHeaderLike, events: readonly SessionEventLike[]): SessionRecoveryAssessment;
+declare function analyzeSessionLog(header: SessionHeaderLike, events: readonly SessionEventLike[], options?: AnalyzeSessionOptions): SessionRecoveryAssessment;
 interface ActiveSessionRecord {
   sessionId: string;
   title?: string;
@@ -191,6 +224,9 @@ interface ActiveSessionRecord {
   hadArmedGoal: boolean;
   awaitingUserInput: boolean;
   interruptedReason?: 'disposed' | 'interrupted';
+  isSubagent?: boolean;
+  parentSession?: string;
+  delegationDepth?: number;
 }
 interface CircuitBreakerRecord {
   /** Epoch ms timestamps of recent consecutive auto-resume attempts. */
@@ -210,6 +246,7 @@ interface RecoveryHistoryEntry {
   interruption: string;
   outcome: RecoveryOutcome;
   detail?: string;
+  isSubagent?: boolean;
 }
 interface BootSummary {
   bootId: string;
@@ -282,6 +319,14 @@ interface GoalViewLike {
   roundsStarted: number;
   maxGoalRounds: number;
 }
+interface SubagentResumeRequest {
+  parentSessionId: string;
+  childSessionId: string;
+  text: string;
+  reason: InterruptionKind;
+  attempt: number;
+  signal?: AbortSignal;
+}
 /** Host adapter abstracting DSH Cordis services so tests and any DSH profile plug in cleanly. */
 interface AutoResumeHostBridge {
   getConfig: () => ResolvedAutoResumeConfig;
@@ -296,6 +341,8 @@ interface AutoResumeHostBridge {
   } | undefined>;
   /** Resolve or activate a persisted top-level session into a live Agent. */
   resolveAgent: (sessionId: string) => Promise<LiveAgentLike>;
+  /** Optional continuable subagent/teammate cold-resume hook routed through its direct parent. */
+  resumeSubagent?: (request: SubagentResumeRequest) => Promise<'resumed-turn' | 'skipped-busy' | 'skipped-no-work'>;
   /** Flush durable session persistence after enqueueing a continuation or goal resume. */
   flushSession: (session: LiveSessionLike) => Promise<void>;
   /** Run work outside any active agent initiator context (top-level root attribution). */
@@ -355,6 +402,8 @@ declare class AutoResumeEngine {
   /** Stop timers, abort in-flight startup waits, and flush pending ledger writes. */
   dispose(): Promise<void>;
   getStatus(): AutoResumeStatusSnapshot;
+  private isTrackableHeader;
+  private headerSubagentFields;
   onAgentCreated(agent: LiveAgentLike): void;
   onAgentStatus(agent: LiveAgentLike, status: string): void;
   onAgentDisposed(agent: LiveAgentLike): void;
@@ -375,6 +424,7 @@ declare class AutoResumeEngine {
   /** Run a serialized scan & recovery pass across ledger + (optional) persisted sessions. */
   scanAndResume(trigger: 'boot' | 'manual'): Promise<BootSummary>;
   private executeScan;
+  private runRecoveryWave;
   private collectCandidateIds;
   /** Phase 1: Pure read-only inspection & guardrail checks. Returns a ready plan or `undefined`. */
   private triageOneSession;
@@ -459,4 +509,4 @@ declare const name = "auto-resume";
 declare const inject: string[];
 /** Cordis plugin entry point. */
 declare function apply(ctx: Context, rawConfig?: RawAutoResumeConfig): void;
-export { ALL_RESUME_MODES, type ActiveSessionRecord, AutoResumeEngine, type AutoResumeHostBridge, type AutoResumeStateDocument, type AutoResumeStatusSnapshot, AutoResumeStore, type AutoResumeWebStatus, type BootSummary, CORDIS_PLUGIN_NAME, type CircuitBreakerRecord, Config, DEFAULT_CONFIG, DEFAULT_CONTINUE_PROMPT, type DurableGoalSummary, type GoalViewLike, type InterruptionKind, type LiveAgentLike, type LiveSessionLike, PLUGIN_DISPLAY_NAME, PLUGIN_PACKAGE_NAME, PLUGIN_VERSION, type RawAutoResumeConfig, type RecoveryHistoryEntry, type RecoveryOutcome, type ResolvedAutoResumeConfig, type ResumeMode, type SessionEventLike, type SessionHeaderLike, type SessionRecoveryAssessment, analyzeSessionLog, apply, buildPanelData, buildPanelView, buildWebStatus, classifyTurnEndReason, createControlKey, createWebRouteHandlers, decodeStateDocument, defaultStatePath, emptyStateDocument, executeAutoResumeCommand, hostIsLoopback, inject, isAutoResumeMessageData, isHumanUserMessageData, isResumeMode, isSubagentHeader, name, originIsLoopback, registerAutoResumeCommands, registerDshGoPanel, registerWebRoutes, resolveConfigSnapshot, sanitizeConfigPatch, unwrapVolatile };
+export { ALL_RESUME_MODES, AUTO_RESUME_RPC_PREFIX, type ActiveSessionRecord, type AnalyzeSessionOptions, AutoResumeEngine, type AutoResumeHostBridge, type AutoResumeStateDocument, type AutoResumeStatusSnapshot, AutoResumeStore, type AutoResumeWebStatus, type BootSummary, CORDIS_PLUGIN_NAME, type CircuitBreakerRecord, Config, DEFAULT_CONFIG, DEFAULT_CONTINUE_PROMPT, DEFAULT_SUBAGENT_CONTINUE_PROMPT, type DurableGoalSummary, type GoalViewLike, type InterruptionKind, type LiveAgentLike, type LiveSessionLike, PLUGIN_DISPLAY_NAME, PLUGIN_PACKAGE_NAME, PLUGIN_VERSION, type RawAutoResumeConfig, type RecoveryHistoryEntry, type RecoveryOutcome, type ResolvedAutoResumeConfig, type ResumeMode, type SessionEventLike, type SessionHeaderLike, type SessionRecoveryAssessment, type SubagentDescriptorMode, type SubagentResumeRequest, analyzeSessionLog, apply, buildPanelData, buildPanelView, buildWebStatus, classifyTurnEndReason, createControlKey, createWebRouteHandlers, decodeStateDocument, defaultStatePath, emptyStateDocument, executeAutoResumeCommand, formatParentResumedChildrenNote, hostIsLoopback, inject, isAutoResumeMessageData, isHumanUserMessageData, isResumeMode, isSubagentHeader, name, originIsLoopback, registerAutoResumeCommands, registerDshGoPanel, registerWebRoutes, resolveConfigSnapshot, sanitizeConfigPatch, unwrapVolatile };

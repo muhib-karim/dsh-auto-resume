@@ -271,4 +271,33 @@ describe('commands, web routes, and DSH-Go panel', () => {
     expect(patch.panelAccent).toBe('indigo')
     await h.engine.dispose()
   })
+
+  it('exposes subagent recovery defaults, config sanitization, and panel data', async () => {
+    expect(DEFAULT_CONFIG.resumeSubagents).toBe(true)
+    expect(DEFAULT_CONFIG.maxSubagentDepth).toBe(3)
+    expect(DEFAULT_CONFIG.subagentContinuePrompt.length).toBeGreaterThan(20)
+
+    const patch = sanitizeConfigPatch({
+      resumeSubagents: false,
+      maxSubagentDepth: 99,
+      subagentContinuePrompt: '  Finish your assigned subtask.  ',
+    })
+    expect(patch.resumeSubagents).toBe(false)
+    expect(patch.maxSubagentDepth).toBe(10)
+    expect(patch.subagentContinuePrompt).toBe('Finish your assigned subtask.')
+
+    const h = await createHarness()
+    const data = buildPanelData(h.engine.getStatus(), 'en', { sessionId: 'chat-1' })
+    expect(data['resumeSubagents']).toBe(true)
+    expect(data['maxSubagentDepth']).toBe(3)
+
+    const statusCmd = await executeAutoResumeCommand('status', {
+      engine: h.engine,
+      updateConfig: h.updateConfig,
+      getLocale: () => 'en',
+    })
+    expect(statusCmd.kind).toBe('success')
+    expect(statusCmd.text).toContain('Subagents')
+    await h.engine.dispose()
+  })
 })

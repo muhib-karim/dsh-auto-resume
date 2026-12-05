@@ -35,6 +35,9 @@ export interface ActiveSessionRecord {
   hadArmedGoal: boolean
   awaitingUserInput: boolean
   interruptedReason?: 'disposed' | 'interrupted'
+  isSubagent?: boolean
+  parentSession?: string
+  delegationDepth?: number
 }
 
 export interface CircuitBreakerRecord {
@@ -69,6 +72,7 @@ export interface RecoveryHistoryEntry {
   interruption: string
   outcome: RecoveryOutcome
   detail?: string
+  isSubagent?: boolean
 }
 
 export interface BootSummary {
@@ -123,6 +127,11 @@ function parseActiveSession(key: string, value: unknown): ActiveSessionRecord | 
   const interruptedReason = value['interruptedReason'] === 'disposed' || value['interruptedReason'] === 'interrupted'
     ? value['interruptedReason']
     : undefined
+  const isSubagent = value['isSubagent'] === true ? true : undefined
+  const parentSession = typeof value['parentSession'] === 'string' && value['parentSession'].length > 0 ? value['parentSession'] : undefined
+  const delegationDepth = typeof value['delegationDepth'] === 'number' && Number.isFinite(value['delegationDepth']) && value['delegationDepth'] > 0
+    ? Math.round(value['delegationDepth'])
+    : undefined
   return {
     sessionId,
     ...(title !== undefined ? { title } : {}),
@@ -132,6 +141,9 @@ function parseActiveSession(key: string, value: unknown): ActiveSessionRecord | 
     hadArmedGoal: Boolean(value['hadArmedGoal']),
     awaitingUserInput: Boolean(value['awaitingUserInput']),
     ...(interruptedReason !== undefined ? { interruptedReason } : {}),
+    ...(isSubagent !== undefined ? { isSubagent } : {}),
+    ...(parentSession !== undefined ? { parentSession } : {}),
+    ...(delegationDepth !== undefined ? { delegationDepth } : {}),
   }
 }
 
@@ -167,6 +179,7 @@ function parseHistoryEntry(value: unknown): RecoveryHistoryEntry | undefined {
     interruption,
     outcome,
     ...(detail !== undefined ? { detail } : {}),
+    ...(value['isSubagent'] === true ? { isSubagent: true } : {}),
   }
 }
 

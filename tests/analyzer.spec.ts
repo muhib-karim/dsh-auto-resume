@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analyzeSessionLog, classifyTurnEndReason, isSubagentHeader } from '../src/analyzer.ts'
+import { analyzeSessionLog, classifyTurnEndReason, isAutoResumeMessageData, isHumanUserMessageData, isSubagentHeader } from '../src/analyzer.ts'
 
 describe('analyzer', () => {
   it('classifies turn/end reasons accurately', () => {
@@ -146,5 +146,70 @@ describe('analyzer', () => {
     ])
     expect(exhausted.hasResumableGoal).toBe(false)
     expect(exhausted.interruption).toBe('none')
+  })
+
+  it('evaluates continuable subagents when resumeSubagents is enabled', () => {
+    const res = analyzeSessionLog(
+      { id: 'child-1', origin: 'subagent', parentSession: 'lead-1', delegationDepth: 1, createdAt: 1000 },
+      [
+        { seq: 0, type: 'subagent/descriptor', time: 1001, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Auth Researcher' } },
+        { seq: 1, type: 'turn/start', time: 1002, data: { turn: 1 } },
+      ],
+      { resumeSubagents: true, maxSubagentDepth: 3 },
+    )
+    expect(res.eligible).toBe(true)
+    expect(res.isSubagent).toBe(true)
+    expect(res.parentSession).toBe('lead-1')
+    expect(res.delegationDepth).toBe(1)
+    expect(res.subagentMode).toBe('continuable')
+    expect(res.hasInterruptedTurn).toBe(true)
+    expect(res.hasResumableGoal).toBe(false)
+    expect(res.title).toBe('Auth Researcher')
+  })
+
+  it('rejects one-shot subagents, excessive depth, and ignores completed subagents', () => {
+    const oneShot = analyzeSessionLog(
+      { id: 'child-os', origin: 'subagent', parentSession: 'lead-1', delegationDepth: 1, createdAt: 1000 },
+      [
+        { seq: 0, type: 'subagent/descriptor', time: 1001, data: { version: 3, mode: 'one-shot', provider: 'spawn', label: 'Quick lookup' } },
+        { seq: 1, type: 'turn/start', time: 1002, data: { turn: 1 } },
+      ],
+      { resumeSubagents: true, maxSubagentDepth: 3 },
+    )
+    expect(oneShot.eligible).toBe(false)
+    expect(oneShot.ineligibleReason).toBe('subagent-one-shot')
+
+    const tooDeep = analyzeSessionLog(
+      { id: 'child-deep', origin: 'subagent', parentSession: 'child-3', delegationDepth: 4, createdAt: 1000 },
+      [
+        { seq: 0, type: 'subagent/descriptor', time: 1001, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Deep' } },
+        { seq: 1, type: 'turn/start', time: 1002, data: { turn: 1 } },
+      ],
+      { resumeSubagents: true, maxSubagentDepth: 3 },
+    )
+    expect(tooDeep.eligible).toBe(false)
+    expect(tooDeep.ineligibleReason).toBe('subagent-depth')
+
+    const completedWithGoal = analyzeSessionLog(
+      { id: 'child-done', origin: 'subagent', parentSession: 'lead-1', delegationDepth: 1, createdAt: 1000 },
+      [
+        { seq: 0, type: 'subagent/descriptor', time: 1001, data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'Done worker' } },
+        { seq: 1, type: 'turn/start', time: 1002, data: { turn: 1 } },
+        { seq: 2, type: 'goal/change', time: 1003, data: { operation: 'create', roundsStarted: 0, goal: { id: 'g1', revision: 1, objective: 'X', phase: 'active', maxGoalRounds: 5 } } },
+        { seq: 3, type: 'turn/end', time: 1004, data: { turn: 1, reason: { kind: 'completed' } } },
+      ],
+      { resumeSubagents: true, maxSubagentDepth: 3 },
+    )
+    expect(completedWithGoal.eligible).toBe(true)
+    expect(completedWithGoal.hasInterruptedTurn).toBe(false)
+    expect(completedWithGoal.hasResumableGoal).toBe(false)
+    expect(completedWithGoal.interruption).toBe('none')
+  })
+
+  it('identifies auto-resume rpcId messages and excludes them from human input', () => {
+    const rpcMsg = { source: { kind: 'user', rpcId: 'dsh-auto-resume:abc123' } }
+    expect(isAutoResumeMessageData(rpcMsg)).toBe(true)
+    expect(isHumanUserMessageData(rpcMsg)).toBe(false)
+    expect(isHumanUserMessageData({ source: { kind: 'user', rpcId: 'human-req-1' } })).toBe(true)
   })
 })
