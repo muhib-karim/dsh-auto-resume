@@ -177,7 +177,7 @@ export function buildPanelData(
   const statusPill = c.enabled ? `● ${statusLabel.toUpperCase()}` : `○ ${statusLabel.toUpperCase()}`
   const statusColor = c.enabled ? 'green' : 'gray'
   const lastBootText = status.lastBoot !== undefined
-    ? `${status.lastBoot.resumed} ${t(locale, 'metricResumed').toLowerCase()} · ${shortTime(status.lastBoot.at, now, locale)}`
+    ? `${status.lastBoot.resumed} ${t(locale, 'metricResumed').toLowerCase()} · ${shortTime(status.lastBoot.completedAt ?? status.lastBoot.startedAt, now, locale)}`
     : '—'
 
   const policyItems: Array<{ label: string; value: string; tone?: string }> = [

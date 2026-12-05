@@ -446,8 +446,13 @@ interface DshGoPanelDeps {
   updateConfig: (patch: Partial<ResolvedAutoResumeConfig>) => Promise<void>;
   getLocale: () => HostLocale;
 }
+interface PanelViewOptions {
+  enabled?: boolean;
+  panelLayout?: PanelLayout;
+  panelAccent?: PanelAccent;
+}
 declare function buildPanelData(status: AutoResumeStatusSnapshot, locale: HostLocale, scope?: DshGoPanelScope, now?: number): Record<string, unknown>;
-declare function buildPanelView(locale: HostLocale, scope?: DshGoPanelScope): Record<string, unknown>;
+declare function buildPanelView(locale: HostLocale, scope?: DshGoPanelScope, options?: PanelViewOptions): Record<string, unknown>;
 /** Register the native DSH-Go View v2 console strictly inside `ctx.inject(['dshGo'])`. */
 declare function registerDshGoPanel(ctx: Context, deps: DshGoPanelDeps): void;
 declare const name = "auto-resume";
