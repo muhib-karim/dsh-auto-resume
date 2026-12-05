@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="DSH Auto Resume logo">
+
+        <rect x="0" y="0" width="256" height="256" rx="12" fill="#15181C"/>
+        <path d="M 192 128 A 64 64 0 1 1 168 78" fill="none" stroke="#0F766E" stroke-width="22" stroke-linecap="square"/>
+        <polygon points="184,48 206,96 154,90" fill="#0F766E"/>
+        <polygon points="108,92 162,128 108,164" fill="#F6F4EE"/>
+</svg>

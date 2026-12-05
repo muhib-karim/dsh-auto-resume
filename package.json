@@ -1,8 +1,8 @@
 {
   "name": "dsh-auto-resume",
   "displayName": "DSH Auto Resume",
-  "description": "Automatically resumes interrupted conversations and re-arms active goals after a DeepSeek Harness engine restart — works across Desktop, Web, CLI, and DSH-Go.",
-  "version": "0.2.1",
+  "description": "Automatically resumes interrupted conversations and re-arms active goals after a DeepSeek Harness engine restart across Desktop, Web, CLI, and DSH-Go.",
+  "version": "0.2.2",
   "icon": "./icon.png",
   "private": false,
   "type": "module",
@@ -77,13 +77,13 @@
     "minApp": "1.3.0",
     "title": {
       "en": "Auto Resume",
-      "zh": "自动续跑",
-      "ja": "自動再開",
-      "ko": "자동 재개",
+      "zh": "\u81ea\u52a8\u7eed\u8dd1",
+      "ja": "\u81ea\u52d5\u518d\u958b",
+      "ko": "\uc790\ub3d9 \uc7ac\uac1c",
       "es": "Auto Resume",
       "fr": "Auto Resume",
       "de": "Auto Resume",
-      "ru": "Автопродолжение"
+      "ru": "\u0410\u0432\u0442\u043e\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u0435"
     },
     "icon": "restart",
     "contributes": {
@@ -92,13 +92,13 @@
           "id": "auto-resume-console",
           "title": {
             "en": "Auto Resume",
-            "zh": "自动续跑",
-            "ja": "自動再開",
-            "ko": "자동 재개",
+            "zh": "\u81ea\u52a8\u7eed\u8dd1",
+            "ja": "\u81ea\u52d5\u518d\u958b",
+            "ko": "\uc790\ub3d9 \uc7ac\uac1c",
             "es": "Auto Resume",
             "fr": "Auto Resume",
             "de": "Auto Resume",
-            "ru": "Автопродолжение"
+            "ru": "\u0410\u0432\u0442\u043e\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u0435"
           },
           "icon": "restart",
           "placement": [

@@ -54,9 +54,23 @@ export function createControlKey(): string {
 export function isLoopbackHostname(raw: string | undefined): boolean {
   if (raw === undefined || raw.length === 0) return false
   const stripped = raw.trim().toLowerCase()
-  const host = stripped.startsWith('[')
-    ? stripped.slice(1, stripped.indexOf(']'))
-    : stripped.split(':')[0] ?? ''
+  let host = ''
+  if (stripped.startsWith('[')) {
+    const closeIdx = stripped.indexOf(']')
+    if (closeIdx <= 1) return false
+    const trailing = stripped.slice(closeIdx + 1)
+    if (trailing.length > 0 && !/^:\d{1,5}$/.test(trailing)) return false
+    host = stripped.slice(1, closeIdx)
+  } else {
+    const colonIdx = stripped.lastIndexOf(':')
+    if (colonIdx !== -1 && !stripped.slice(0, colonIdx).includes(':')) {
+      const port = stripped.slice(colonIdx + 1)
+      if (!/^\d{1,5}$/.test(port)) return false
+      host = stripped.slice(0, colonIdx)
+    } else {
+      host = stripped
+    }
+  }
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost')
 }
 
@@ -89,7 +103,15 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
   res.statusCode = statusCode
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
   res.end(payload)
+}
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('Request body too large')
+    this.name = 'PayloadTooLargeError'
+  }
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {
@@ -98,7 +120,7 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
     total += buf.length
-    if (total > MAX_BODY_BYTES) throw new Error('Request body too large')
+    if (total > MAX_BODY_BYTES) throw new PayloadTooLargeError()
     chunks.push(buf)
   }
   const text = Buffer.concat(chunks).toString('utf8').trim()
@@ -154,11 +176,12 @@ export function createWebRouteHandlers(deps: WebRoutesDeps, controlKey: string =
     try {
       body = await readJsonBody(req)
     } catch (error) {
-      sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : 'Invalid JSON' })
+      const code = error instanceof PayloadTooLargeError ? 413 : 400
+      sendJson(res, code, { ok: false, error: error instanceof Error ? error.message : 'Invalid JSON' })
       return
     }
 
-    if (typeof body !== 'object' || body === null) {
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
       sendJson(res, 400, { ok: false, error: 'Expected JSON object' })
       return
     }

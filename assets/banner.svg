@@ -1,77 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070D1C"/>
-      <stop offset="50%" stop-color="#0E2A3A"/>
-      <stop offset="100%" stop-color="#0B4F4A"/>
-    </linearGradient>
-    <radialGradient id="glow1" cx="22%" cy="50%" r="36%">
-      <stop offset="0%" stop-color="#34D399" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#070D1C" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glow2" cx="84%" cy="30%" r="42%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20"/>
-      <stop offset="100%" stop-color="#070D1C" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="iconBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B1224"/>
-      <stop offset="50%" stop-color="#11404B"/>
-      <stop offset="100%" stop-color="#0D9488"/>
-    </linearGradient>
-    <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#A7F3D0"/>
-      <stop offset="52%" stop-color="#34D399"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
-    </linearGradient>
-    <linearGradient id="playGrad" x1="15%" y1="0%" x2="85%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#6EE7B7"/>
-    </linearGradient>
-  </defs>
-
-  <rect width="1280" height="420" rx="24" fill="url(#bg)"/>
-  <rect width="1280" height="420" rx="24" fill="url(#glow1)"/>
-  <rect width="1280" height="420" rx="24" fill="url(#glow2)"/>
-  <rect x="1" y="1" width="1278" height="418" rx="23" fill="none" stroke="#34D399" stroke-opacity="0.22" stroke-width="2"/>
-
-  <!-- Subtle grid dots -->
-  <g fill="#A7F3D0" fill-opacity="0.10">
-    <circle cx="960" cy="70" r="2.5"/><circle cx="1010" cy="70" r="2.5"/><circle cx="1060" cy="70" r="2.5"/><circle cx="1110" cy="70" r="2.5"/><circle cx="1160" cy="70" r="2.5"/><circle cx="1210" cy="70" r="2.5"/>
-    <circle cx="960" cy="120" r="2.5"/><circle cx="1010" cy="120" r="2.5"/><circle cx="1060" cy="120" r="2.5"/><circle cx="1110" cy="120" r="2.5"/><circle cx="1160" cy="120" r="2.5"/><circle cx="1210" cy="120" r="2.5"/>
-    <circle cx="960" cy="170" r="2.5"/><circle cx="1010" cy="170" r="2.5"/><circle cx="1060" cy="170" r="2.5"/><circle cx="1110" cy="170" r="2.5"/><circle cx="1160" cy="170" r="2.5"/><circle cx="1210" cy="170" r="2.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="DSH Auto Resume: Host-level restart recovery and /goal re-arming for DeepSeek Harness across every device.">
+  <rect width="1280" height="360" rx="10" fill="#F6F4EE"/>
+  <rect x="0" y="0" width="14" height="360" fill="#0F766E"/>
+  <text x="64" y="106" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="44" font-weight="700" fill="#15181C">DSH Auto Resume</text>
+  <text x="64" y="156" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="20" font-weight="400" fill="#4B5563">Host-level restart recovery and /goal re-arming for DeepSeek</text>
+  <text x="64" y="188" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="20" font-weight="400" fill="#0F766E">Harness across every device.</text>
+  
+  <g transform="translate(64, 244)">
+    <rect x="0" y="0" width="276" height="74" rx="6" fill="#EAE5DA"/>
+    <text x="18" y="33" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="20" font-weight="700" fill="#15181C">All 4 Clients</text>
+    <text x="18" y="56" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="13" font-weight="400" fill="#4B5563">Desktop, Web, CLI, and DSH-Go</text>
   </g>
-
-  <!-- Brand emblem card -->
-  <g transform="translate(88, 102)">
-    <rect width="216" height="216" rx="48" fill="url(#iconBg)" stroke="#6EE7B7" stroke-opacity="0.35" stroke-width="2"/>
-    <g transform="scale(0.84375)">
-      <circle cx="128" cy="128" r="76" fill="none" stroke="#6EE7B7" stroke-width="10" stroke-opacity="0.18"/>
-      <path d="M 204 128 A 76 76 0 1 1 182 74" fill="none" stroke="url(#arcGrad)" stroke-width="16" stroke-linecap="round"/>
-      <path d="M 190 42 L 204 88 L 156 80 Z" fill="#A7F3D0" stroke="#0B1224" stroke-width="2.5" stroke-linejoin="round"/>
-      <path d="M 106 88 L 168 128 L 106 168 Z" fill="url(#playGrad)" stroke="#0B1224" stroke-width="3" stroke-linejoin="round"/>
-    </g>
+  <g transform="translate(358, 244)">
+    <rect x="0" y="0" width="276" height="74" rx="6" fill="#EAE5DA"/>
+    <text x="18" y="33" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="20" font-weight="700" fill="#15181C">8 Languages</text>
+    <text x="18" y="56" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="13" font-weight="400" fill="#4B5563">Panels, settings, and commands</text>
   </g>
-
-  <!-- Title & Copy -->
-  <text x="356" y="156" fill="#FFFFFF" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="62" font-weight="800" letter-spacing="-1">DSH Auto Resume</text>
-  <text x="356" y="212" fill="#CCFBF1" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="25" font-weight="450">Engine restarted? Your conversations and /goal tasks keep going automatically.</text>
-  <text x="356" y="248" fill="#94A3B8" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="19">Host-level recovery for DeepSeek Harness — zero manual “Continue” clicks on any device.</text>
-
-  <!-- Feature pills -->
-  <g transform="translate(356, 286)" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="15" font-weight="600">
-    <rect x="0" y="0" width="144" height="38" rx="19" fill="#10B981" fill-opacity="0.18" stroke="#34D399" stroke-opacity="0.45"/>
-    <text x="72" y="24" text-anchor="middle" fill="#A7F3D0">Desktop &amp; Web</text>
-
-    <rect x="160" y="0" width="154" height="38" rx="19" fill="#38BDF8" fill-opacity="0.16" stroke="#38BDF8" stroke-opacity="0.45"/>
-    <text x="237" y="24" text-anchor="middle" fill="#BAE6FD">DSH-Go Native</text>
-
-    <rect x="330" y="0" width="150" height="38" rx="19" fill="#A78BFA" fill-opacity="0.16" stroke="#A78BFA" stroke-opacity="0.45"/>
-    <text x="405" y="24" text-anchor="middle" fill="#DDD6FE">Native /goal</text>
-
-    <rect x="496" y="0" width="144" height="38" rx="19" fill="#F59E0B" fill-opacity="0.16" stroke="#FBBF24" stroke-opacity="0.45"/>
-    <text x="568" y="24" text-anchor="middle" fill="#FDE68A">8 Languages</text>
-
-    <rect x="656" y="0" width="174" height="38" rx="19" fill="#F43F5E" fill-opacity="0.16" stroke="#FB7185" stroke-opacity="0.45"/>
-    <text x="743" y="24" text-anchor="middle" fill="#FECDD3">Crash-Loop Guard</text>
+  <g transform="translate(652, 244)">
+    <rect x="0" y="0" width="276" height="74" rx="6" fill="#EAE5DA"/>
+    <text x="18" y="33" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="20" font-weight="700" fill="#15181C">Crash Guard</text>
+    <text x="18" y="56" font-family="'DejaVu Sans', 'Noto Sans', sans-serif" font-size="13" font-weight="400" fill="#4B5563">Circuit breaker and input skip</text>
+  </g>
+  <g transform="translate(1000, 76) scale(0.82)">
+    
+        <rect x="0" y="0" width="256" height="256" rx="12" fill="#15181C"/>
+        <path d="M 192 128 A 64 64 0 1 1 168 78" fill="none" stroke="#0F766E" stroke-width="22" stroke-linecap="square"/>
+        <polygon points="184,48 206,96 154,90" fill="#0F766E"/>
+        <polygon points="108,92 162,128 108,164" fill="#F6F4EE"/>
   </g>
 </svg>

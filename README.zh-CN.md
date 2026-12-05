@@ -19,13 +19,9 @@
   <img src="https://img.shields.io/badge/languages-8-amber.svg" alt="8 种语言" />
 </p>
 
----
-
 **引擎重启后，再也不用逐个点开对话手动点“继续”了。**
 
 **DSH Auto Resume（DSH 自动续跑）** 是运行在 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 宿主机层的插件：无论是手机后台杀进程、内存回收、插件重载还是手动点“重启引擎”，重启恢复后都会**自动续跑被打断的对话**，并**原生重新激活运行中的 `/goal` 长期目标**。一次安装，**桌面端、Web、`dsh` CLI、SSH 远程主机与 DSH-Go 移动端全端生效**。
-
----
 
 ## 一键安装
 
@@ -56,8 +52,6 @@ dsh plugin add github:muhib-karim/dsh-auto-resume
 
 > 仓库已包含预构建的 `lib/` 产物，无需本地编译。安装后重启一次引擎即刻生效。
 
----
-
 ## 安装前后对比
 
 | 场景 | DSH 默认行为 | 安装 **DSH Auto Resume** 后 |
@@ -69,8 +63,6 @@ dsh plugin add github:muhib-karim/dsh-auto-resume
 | **等待审批或等待用户回答** | 中断在确认卡片前 | 默认**安全跳过**，绝不绕过人工确认 |
 | **异常任务导致连续重启** | 盲目续跑可能死循环 | 内置**防重启循环熔断器**，超限自动暂停保护 |
 
----
-
 ## 内置 8 种语言
 
 Web / 桌面端控制台、DSH-Go 原生面板、实时插件设置与斜杠命令全面支持：
@@ -78,8 +70,6 @@ Web / 桌面端控制台、DSH-Go 原生面板、实时插件设置与斜杠命�
 `English (en)` · `简体中文 (zh)` · `日本語 (ja)` · `한국어 (ko)` · `Español (es)` · `Français (fr)` · `Deutsch (de)` · `Русский (ru)`
 
 默认 `locale: "auto"` 自动跟随客户端语言。
-
----
 
 ## 斜杠命令
 
@@ -93,8 +83,6 @@ Web / 桌面端控制台、DSH-Go 原生面板、实时插件设置与斜杠命�
 | `/auto-resume reset` | 重置所有防循环熔断保护 |
 | `/auto-resume history` / `/auto-resume clear-history` | 查看或清空恢复记录 |
 | `/auto-resume help` | 查看命令帮助 |
-
----
 
 ## 隐私与状态
 

@@ -41,7 +41,7 @@ function mockReq(method: string, headers: Record<string, string>, body?: unknown
   return req
 }
 
-function mockRes(): { res: ServerResponse; status: () => number; json: () => unknown } {
+function mockRes(): { res: ServerResponse; status: () => number; header: (name: string) => string | undefined; json: () => unknown } {
   let code = 200
   let raw = ''
   const headers: Record<string, string> = {}
@@ -54,6 +54,7 @@ function mockRes(): { res: ServerResponse; status: () => number; json: () => unk
   return {
     res,
     status: () => code,
+    header: (name: string) => headers[name.toLowerCase()],
     json: () => JSON.parse(raw),
   }
 }
@@ -188,11 +189,38 @@ describe('commands, web routes, and DSH-Go panel', () => {
     handleStatus(mockReq('GET', { host: 'evil.example.com' }), rEvil.res)
     expect(rEvil.status()).toBe(403)
 
-    // Loopback GET succeeds and returns control key.
+    // Loopback GET succeeds, sets nosniff, and returns control key.
     const rOk = mockRes()
     handleStatus(mockReq('GET', { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080' }), rOk.res)
     expect(rOk.status()).toBe(200)
+    expect(rOk.header('x-content-type-options')).toBe('nosniff')
     expect((rOk.json() as { controlKey: string }).controlKey).toBe(controlKey)
+
+    // Malformed bracketed IPv6 host rejected.
+    const rBadIpv6 = mockRes()
+    handleStatus(mockReq('GET', { host: '[::1]evil.example.com' }), rBadIpv6.res)
+    expect(rBadIpv6.status()).toBe(403)
+
+    // Valid bracketed IPv6 host accepted.
+    const rGoodIpv6 = mockRes()
+    handleStatus(mockReq('GET', { host: '[::1]:3080' }), rGoodIpv6.res)
+    expect(rGoodIpv6.status()).toBe(200)
+
+    // Array JSON payload rejected with 400.
+    const rArray = mockRes()
+    await handleControl(
+      mockReq('POST', { host: '127.0.0.1:3080', [CONTROL_KEY_HEADER]: controlKey }, ['not-an-object']),
+      rArray.res,
+    )
+    expect(rArray.status()).toBe(400)
+
+    // Oversized body rejected with 413.
+    const rHuge = mockRes()
+    await handleControl(
+      mockReq('POST', { host: '127.0.0.1:3080', [CONTROL_KEY_HEADER]: controlKey }, 'x'.repeat(20_000)),
+      rHuge.res,
+    )
+    expect(rHuge.status()).toBe(413)
 
     // POST without key rejected.
     const rNoKey = mockRes()

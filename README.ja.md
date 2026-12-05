@@ -10,8 +10,6 @@
   <a href="https://muhib-karim.github.io/dsh-auto-resume/">ホームページ &amp; ワンクリック導入</a>
 </p>
 
----
-
 **エンジン再起動後、中断された会話とアクティブな `/goal` 目標を自動的に再開します。**
 
 **DSH Auto Resume** は [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) のホスト層プラグインです。クラッシュ・メモリ不足（OOM）・プラグイン再読み込み・手動再起動のいずれの後でも、中断された作業を自動で続行します。**Desktop・`dsh web`・CLI・SSH・DSH-Go モバイル** のすべてで動作します。

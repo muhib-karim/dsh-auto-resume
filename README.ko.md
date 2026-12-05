@@ -10,8 +10,6 @@
   <a href="https://muhib-karim.github.io/dsh-auto-resume/">홈페이지 &amp; 원클릭 설치</a>
 </p>
 
----
-
 **엔진이 재시작되어도 중단된 대화와 `/goal` 작업을 자동으로 이어갑니다.**
 
 **DSH Auto Resume**는 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 호스트 플러그인입니다. 백그라운드 종료(OOM), 플러그인 리로드, 수동 엔진 재시작 이후 모든 클라이언트(**Desktop · `dsh web` · CLI · SSH · DSH-Go 모바일**)에서 작업을 자동으로 복구합니다.
