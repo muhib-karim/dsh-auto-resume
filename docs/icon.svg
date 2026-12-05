@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="dar-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1224"/>
+      <stop offset="50%" stop-color="#11404B"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <radialGradient id="dar-glow" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#2DD4BF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0B1224" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dar-arc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="52%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="dar-play" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#6EE7B7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed rich gradient background (DSH-Go clips with squircle automatically) -->
+  <rect width="256" height="256" fill="url(#dar-bg)"/>
+  <rect width="256" height="256" fill="url(#dar-glow)"/>
+
+  <!-- Subtle full track ring -->
+  <circle cx="128" cy="128" r="76" fill="none" stroke="#6EE7B7" stroke-width="10" stroke-opacity="0.18"/>
+
+  <!-- Luminous clockwise recovery arc -->
+  <path d="M 204 128 A 76 76 0 1 1 182 74"
+        fill="none" stroke="url(#dar-arc)" stroke-width="16" stroke-linecap="round"/>
+
+  <!-- Recovery arrowhead -->
+  <path d="M 190 42 L 204 88 L 156 80 Z"
+        fill="#A7F3D0" stroke="#0B1224" stroke-width="2.5" stroke-linejoin="round"/>
+
+  <!-- Centered high-contrast Continue / Play glyph -->
+  <path d="M 106 88 L 168 128 L 106 168 Z"
+        fill="url(#dar-play)" stroke="#0B1224" stroke-width="3" stroke-linejoin="round"/>
+</svg>

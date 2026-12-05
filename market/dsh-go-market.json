@@ -1,0 +1,15 @@
+{
+  "name": "dsh-auto-resume",
+  "version": "0.2.0",
+  "title": {
+    "en": "DSH Auto Resume",
+    "zh": "DSH 自动续跑"
+  },
+  "summary": {
+    "en": "Automatically resumes interrupted chats and re-arms active /goal runs after engine restarts.",
+    "zh": "引擎重启后自动续跑被打断的对话并重新激活运行中的 /goal 目标。"
+  },
+  "category": "productivity",
+  "screenshots": [],
+  "homepage": "https://muhib-karim.github.io/dsh-auto-resume/"
+}

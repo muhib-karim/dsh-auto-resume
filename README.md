@@ -1,0 +1,157 @@
+<p align="center">
+  <img src="./assets/banner.svg" alt="DSH Auto Resume" width="100%" />
+</p>
+
+<p align="center">
+  <strong>English</strong> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="https://muhib-karim.github.io/dsh-auto-resume/">Live Homepage &amp; 1-Click Installer</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/muhib-karim/dsh-auto-resume/actions/workflows/ci.yml"><img src="https://github.com/muhib-karim/dsh-auto-resume/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/muhib-karim/dsh-auto-resume/releases/latest"><img src="https://img.shields.io/github/v/release/muhib-karim/dsh-auto-resume?color=10b981" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" />
+  <img src="https://img.shields.io/badge/DSH-%3E%3D0.2.1--rc.2-teal.svg" alt="DSH" />
+  <img src="https://img.shields.io/badge/DSH--Go-View%20v2%20Native-purple.svg" alt="DSH-Go Native" />
+  <img src="https://img.shields.io/badge/languages-8-amber.svg" alt="8 Languages" />
+</p>
+
+---
+
+**Engine restarted? Never open every chat and tap “Continue” again.**
+
+**DSH Auto Resume** is a host-level plugin for [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) that automatically resumes interrupted conversations and re-arms active `/goal` tasks after any engine restart — whether from Android background kills, memory pressure, plugin reloads, or clicking *Restart Engine*. Because it runs inside the DSH Host itself, installing it once protects **Desktop, `dsh web`, CLI/headless, SSH hosts, and DSH-Go mobile**.
+
+---
+
+## One-Click Installation
+
+Visit the **[Interactive Homepage (1-Click Copy & Installer)](https://muhib-karim.github.io/dsh-auto-resume/)**, or pick the fastest path below:
+
+### Option 1 — Add via DSH Plugin Market Source *(GUI 1-Click Install & Updates)*
+Add our official DSH Format-1 Market Index URL in **Settings → Plugins → Market Indexes** (or `plugin-market.indexes`), then click **Install** right inside DSH:
+
+```text
+https://muhib-karim.github.io/dsh-auto-resume/market.json
+```
+
+### Option 2 — Ask Your DSH Agent *(No Terminal Needed)*
+Paste this into any DSH chat (Desktop, Web, or DSH-Go):
+
+```text
+Please install the DSH Auto Resume plugin into my web profile: dsh plugin --profile web add github:muhib-karim/dsh-auto-resume
+```
+
+### Option 3 — Terminal / CLI
+```sh
+# Desktop / dsh web / SSH / DSH-Go
+dsh plugin --profile web add github:muhib-karim/dsh-auto-resume
+
+# Headless / CLI profile
+dsh plugin add github:muhib-karim/dsh-auto-resume
+```
+
+> Prebuilt `lib/` artifacts are committed directly in this repository — zero local build step required. Restart the engine once after installing to activate.
+
+---
+
+## Before vs. With DSH Auto Resume
+
+| Scenario | Default DSH Behavior | With **DSH Auto Resume** |
+|---|---|---|
+| **Android OOM / SIGKILL / crash** | Every active chat stops at *"The engine restarted, interrupting this turn"* | **Auto-resumes** in seconds after engine recovery |
+| **Manual Restart / plugin reload** | In-flight turns abort (`aborted/disposed`) and stay stopped | **Auto-resumes** automatically *(toggleable)* |
+| **Active `/goal` autonomous tasks** | Goal drops to `disarmed` and waits for manual **Resume** | **Re-arms natively** via `goals.resume()` — no duplicate `"Continue"` |
+| **Queued user messages in inbox** | Stay parked in the persisted inbox on idle | **Wakes queued input** directly without extra noise |
+| **Waiting on approval / question** | Interrupted mid-prompt | **Skipped safely** by default so nothing runs without consent |
+| **Crash-looping task** | Could retry endlessly if naively resumed | **Built-in circuit breaker** pauses after N consecutive restarts |
+
+---
+
+## Works Everywhere DSH Runs
+
+| Host / Client | Support | Experience |
+|---|---|---|
+| **DSH Desktop** *(macOS / Windows / Linux)* | Full | Auto-recovery on boot, custom Settings console (`plugins.bundle.config`), `/auto-resume` commands |
+| **`dsh web`** *(Browser / Server / SSH)* | Full | Auto-recovery, live Protected Running Chats & Recovery Log console, `/auto-resume` commands |
+| **`dsh` CLI / Headless** | Full | Zero-UI pure host runtime, `/auto-resume` commands, atomic `state.json` |
+| **DSH-Go Mobile (`>=1.3.0`)** | Full Native | Native View v2 **Auto Resume** panel (*Features* & *Chat Details → Plugins*) + live `.volatile()` Plugin Settings |
+
+---
+
+## Multilingual Out of the Box (8 Languages)
+
+Full localization across the Web/Desktop console, DSH-Go native panel, live Schemastery settings, and slash commands:
+
+`English (en)` · `简体中文 (zh)` · `日本語 (ja)` · `한국어 (ko)` · `Español (es)` · `Français (fr)` · `Deutsch (de)` · `Русский (ru)`
+
+Auto-detects your host/app language (`locale: "auto"`), or pin any language anytime.
+
+---
+
+## Slash Commands
+
+Available in Web, Desktop, CLI, and DSH-Go (`/auto-resume`, with automatic fallback to `/ar` on collision):
+
+| Command | Description |
+|---|---|
+| `/auto-resume` or `/auto-resume status` | Show live status, tracked runs, guardrails, and last scan summary |
+| `/auto-resume on` / `/auto-resume off` | Enable or pause automatic recovery immediately (no restart) |
+| `/auto-resume now` | Scan and resume interrupted chats & active goals right now |
+| `/auto-resume resume <sessionId>` | Manually inspect and resume one specific session |
+| `/auto-resume pause` / `/auto-resume allow` | Exclude or re-include the current chat from auto-resume |
+| `/auto-resume reset` | Reset consecutive-restart circuit breakers |
+| `/auto-resume history` / `/auto-resume clear-history` | View or clear recent recovery history |
+| `/auto-resume help` | Show command reference |
+
+---
+
+## Live Configuration (Zero Restarts)
+
+Every setting is `.volatile()`, so edits in **DSH Web / Desktop**, **DSH-Go** (*Settings → Plugins → DSH Auto Resume → Settings*), or `cordis.yml` apply immediately:
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | `boolean` | `true` | Master switch for automatic recovery after restarts |
+| `resumeMode` | `'all' \| 'turns-only' \| 'goals-only'` | `'all'` | Recover interrupted turns, re-arm active `/goal` runs, or both |
+| `includeGracefulRestart` | `boolean` | `true` | Also resume turns stopped by manual engine restarts / plugin reloads |
+| `includeColdScan` | `boolean` | `true` | Also scan recent persisted logs on boot (activity-ordered, up to 120 sessions) |
+| `skipAwaitingUserInput` | `boolean` | `true` | Skip turns paused waiting on command approval or `ask_user_question` |
+| `startupDelaySeconds` | `0–120` | `4` | Grace delay after engine startup before firing recoveries |
+| `staggerMs` | `0–30000` | `1500` | Spacing between actual resumed sessions (zero sleep during read-only triage) |
+| `maxConcurrentResumes` | `1–10` | `3` | Max conversations resumed in parallel |
+| `maxAgeMinutes` | `1–1440` | `60` | Only recover sessions active within the last N minutes |
+| `maxAutoResumesPerSession` | `1–10` | `2` | Crash-loop circuit breaker limit per session |
+| `cooldownWindowMinutes` | `1–120` | `15` | Rolling window for the circuit breaker |
+| `continuePrompt` | `string` | *(built-in safe prompt)* | Message sent to resume a normal interrupted turn |
+| `locale` | `'auto' \| 'en' \| 'zh' \| 'ja' \| 'ko' \| 'es' \| 'fr' \| 'de' \| 'ru'` | `'auto'` | Display language for host commands & DSH-Go console |
+
+---
+
+## Official DSH Marketplaces (`dsh-go-market` & `dshfind`)
+
+* **Immediate 1-click Market Index:** `https://muhib-karim.github.io/dsh-auto-resume/market.json` (auto-updated on every commit to `main`).
+* **Official `ccch1mneyyy/dsh-go-market` & `dshfind`:** A ready-to-submit catalog entry lives in [`market/dsh-go-market.json`](./market/dsh-go-market.json) alongside [`.github/workflows/publish-npm.yml`](./.github/workflows/publish-npm.yml). Once published to npm (`npm publish --access public --ignore-scripts`), submitting `market/dsh-go-market.json` to `ccch1mneyyy/dsh-go-market` enables auto-merge listing and `https://go.dshtui.com/p/dsh-auto-resume` deep links, and `dshfind` auto-indexes the package from npm + GitHub topics.
+
+---
+
+## Privacy & Local State
+
+DSH Auto Resume stores only lightweight operational state locally at `$DSH_HOME/plugins/dsh-auto-resume/state.json` (active session IDs/titles, excluded IDs, breaker timestamps, and latest 50 recovery outcomes). It never reads credentials or API keys and makes **zero external network requests**.
+
+## Development
+
+```sh
+pnpm install --ignore-scripts
+pnpm typecheck
+pnpm test
+pnpm build
+node scripts/build-market-index.mjs
+```
+
+## License
+
+MIT © 2026 muhib-karim

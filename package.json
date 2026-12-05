@@ -1,0 +1,136 @@
+{
+  "name": "dsh-auto-resume",
+  "displayName": "DSH Auto Resume",
+  "description": "Automatically resumes interrupted conversations and re-arms active goals after a DeepSeek Harness engine restart — works across Desktop, Web, CLI, and DSH-Go.",
+  "version": "0.2.0",
+  "icon": "./icon.png",
+  "private": false,
+  "type": "module",
+  "license": "MIT",
+  "author": "muhib-karim",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muhib-karim/dsh-auto-resume.git"
+  },
+  "homepage": "https://muhib-karim.github.io/dsh-auto-resume/",
+  "bugs": {
+    "url": "https://github.com/muhib-karim/dsh-auto-resume/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "dsh-go",
+    "auto-resume",
+    "recovery",
+    "restart",
+    "goal"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./icon": "./icon.png",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "icon.png",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh-CN.md",
+    "README.ja.md",
+    "README.ko.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "platform": "web"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "minApp": "1.3.0",
+    "title": {
+      "en": "Auto Resume",
+      "zh": "自动续跑",
+      "ja": "自動再開",
+      "ko": "자동 재개",
+      "es": "Auto Resume",
+      "fr": "Auto Resume",
+      "de": "Auto Resume",
+      "ru": "Автопродолжение"
+    },
+    "icon": "restart",
+    "contributes": {
+      "panels": [
+        {
+          "id": "auto-resume-console",
+          "title": {
+            "en": "Auto Resume",
+            "zh": "自动续跑",
+            "ja": "自動再開",
+            "ko": "자동 재개",
+            "es": "Auto Resume",
+            "fr": "Auto Resume",
+            "de": "Auto Resume",
+            "ru": "Автопродолжение"
+          },
+          "icon": "restart",
+          "placement": [
+            "features",
+            "session.tab",
+            "chat.panel"
+          ]
+        }
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.2 <0.3.0-0",
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-commands": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.1",
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@types/node": "^22.20.0",
+    "@types/react": "~18.3.31",
+    "react": "18.3.1",
+    "tsdown": "^0.22.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.8"
+  }
+}

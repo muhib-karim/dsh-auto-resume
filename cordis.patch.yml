@@ -1,0 +1,5 @@
+# Register DSH Auto Resume — automatically recovers interrupted turns and
+# disarmed active goals after an engine restart across Web, Desktop, CLI, and DSH-Go.
+- insert:
+    - id: auto-resume
+      name: dsh-auto-resume
