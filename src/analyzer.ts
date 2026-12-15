@@ -13,7 +13,9 @@
  * @module dsh-auto-resume/analyzer
  */
 
+import { readFileSync } from 'node:fs'
 import { AUTO_RESUME_RPC_PREFIX } from './brand.ts'
+import { loadNativeEngine } from './native.ts'
 
 /** Minimal shape of a DSH session header used for eligibility checks. */
 export interface SessionHeaderLike {
@@ -229,8 +231,8 @@ export function analyzeSessionLog(
   let openTurn = false
   let lastTurn = 0
   let lastTurnEndKind: 'interrupted-turn' | 'disposed-turn' | 'none' = 'none'
-  let openApprovals = new Set<string>()
-  let openQuestions = new Set<string>()
+  const openApprovals = new Set<string>()
+  const openQuestions = new Set<string>()
   let lastInterruptedAwaitingUser = false
   let goal: DurableGoalSummary | undefined
   let lastUserMessageWasAutoResume = false
@@ -273,8 +275,8 @@ export function analyzeSessionLog(
         if (turnNum !== undefined) lastTurn = turnNum
         else lastTurn += 1
         lastTurnEndKind = 'none'
-        openApprovals = new Set()
-        openQuestions = new Set()
+        openApprovals.clear()
+        openQuestions.clear()
         lastInterruptedAwaitingUser = false
         break
       }
@@ -285,8 +287,8 @@ export function analyzeSessionLog(
         openTurn = false
         lastTurnEndKind = reasonKind
         lastInterruptedAwaitingUser = reasonKind !== 'none' && wasAwaiting
-        openApprovals = new Set()
-        openQuestions = new Set()
+        openApprovals.clear()
+        openQuestions.clear()
         break
       }
 
@@ -460,4 +462,73 @@ export function analyzeSessionLog(
     ...(lastHumanMessageAt !== undefined ? { lastHumanMessageAt } : {}),
     lastTurn,
   }
+}
+
+export interface BatchSessionInput {
+  header: SessionHeaderLike
+  events: readonly SessionEventLike[]
+}
+
+/**
+ * Batch-analyze multiple session logs (parallel Rust N-API accelerated when built,
+ * with 100% parity pure-TS fallback).
+ */
+export function analyzeSessionsBatch(
+  items: readonly BatchSessionInput[],
+  options?: AnalyzeSessionOptions,
+): SessionRecoveryAssessment[] {
+  if (items.length === 0) return []
+  const native = loadNativeEngine()
+  if (native !== null && items.length >= 4) {
+    const raw = native.analyzeSessionsBatchJson(
+      JSON.stringify(items),
+      options !== undefined ? JSON.stringify(options) : null,
+    )
+    return JSON.parse(raw) as SessionRecoveryAssessment[]
+  }
+  return items.map((item) => analyzeSessionLog(item.header, item.events, options))
+}
+
+/**
+ * Batch-analyze persisted DSH JSONL transcript files directly from disk
+ * (parallel multi-threaded Rust streaming I/O when built, pure-TS fallback otherwise).
+ */
+export function analyzeJsonlTranscriptsBatch(
+  paths: readonly string[],
+  options?: AnalyzeSessionOptions,
+): Array<SessionRecoveryAssessment | null> {
+  if (paths.length === 0) return []
+  const native = loadNativeEngine()
+  if (native !== null) {
+    const raw = native.analyzeJsonlFilesBatchJson(
+      JSON.stringify(paths),
+      options !== undefined ? JSON.stringify(options) : null,
+    )
+    return JSON.parse(raw) as Array<SessionRecoveryAssessment | null>
+  }
+  return paths.map((filePath) => {
+    try {
+      const content = readFileSync(filePath, 'utf8')
+      const lines = content.split('\n')
+      let header: SessionHeaderLike | undefined
+      const events: SessionEventLike[] = []
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i]!.trim()
+        if (trimmed.length === 0) continue
+        if (header === undefined) {
+          header = JSON.parse(trimmed) as SessionHeaderLike
+        } else {
+          try {
+            events.push(JSON.parse(trimmed) as SessionEventLike)
+          } catch {
+            // Skip malformed trailing JSONL line (crash recovery).
+          }
+        }
+      }
+      if (header === undefined || typeof header.id !== 'string') return null
+      return analyzeSessionLog(header, events, options)
+    } catch {
+      return null
+    }
+  })
 }

@@ -3,3 +3,5 @@ node_modules/
 *.tgz
 coverage/
 docs/market.json
+*.node
+rust/**/target/

@@ -11,6 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { LOG_PREFIX } from './brand.ts'
 import type { ResolvedAutoResumeConfig } from './config.ts'
 import { pickLocale, t, type HostLocale } from './i18n.ts'
+import { classifyCommandInput } from './native.ts'
 import type { AutoResumeEngine } from './recovery.ts'
 import type { RecoveryHistoryEntry } from './store.ts'
 
@@ -91,7 +92,8 @@ export async function executeAutoResumeCommand(
   const status = deps.engine.getStatus()
   const locale = pickLocale(status.config.locale, deps.getLocale())
   const tokens = rawInput.trim().split(/\s+/).filter((s) => s.length > 0)
-  const sub = (tokens[0] ?? 'status').toLowerCase()
+  const classified = classifyCommandInput(rawInput)
+  const sub = classified.canonical
 
   if (sub === 'help' || sub === '-h' || sub === '--help') {
     const lines = locale === 'zh'

@@ -9,26 +9,36 @@ export type HostLocale = 'en' | 'zh' | 'ja' | 'ko' | 'es' | 'fr' | 'de' | 'ru'
 export type LocalePreference = 'auto' | HostLocale
 
 export const SUPPORTED_LOCALES: readonly HostLocale[] = ['en', 'zh', 'ja', 'ko', 'es', 'fr', 'de', 'ru']
+const SUPPORTED_LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES)
 
 export function isHostLocale(value: unknown): value is HostLocale {
-  return typeof value === 'string' && (SUPPORTED_LOCALES as readonly string[]).includes(value)
+  return typeof value === 'string' && SUPPORTED_LOCALE_SET.has(value)
+}
+
+/** O(1) BCP-47 / POSIX primary-subtag probe (handles en-US, zh_CN.UTF-8, ja-JP, etc.). */
+function probeLocaleTag(raw: string | undefined | null): HostLocale | undefined {
+  if (typeof raw !== 'string') return undefined
+  let start = 0
+  let end = raw.length
+  while (start < end && raw.charCodeAt(start) <= 32) start++
+  while (end > start && raw.charCodeAt(end - 1) <= 32) end--
+  const len = end - start
+  if (len < 2) return undefined
+  if (len > 2) {
+    const sep = raw.charCodeAt(start + 2)
+    // Accept only exact 2-char tag or delimiter '-', '_', '.', '@'
+    if (sep !== 45 && sep !== 95 && sep !== 46 && sep !== 64) return undefined
+  }
+  const tag = raw.slice(start, start + 2).toLowerCase()
+  return SUPPORTED_LOCALE_SET.has(tag) ? (tag as HostLocale) : undefined
 }
 
 export function resolveHostLocale(input?: string | null): HostLocale {
-  const probe = (raw: string | undefined | null): HostLocale | undefined => {
-    if (typeof raw !== 'string') return undefined
-    const norm = raw.trim().toLowerCase()
-    if (norm.length === 0) return undefined
-    for (const loc of SUPPORTED_LOCALES) {
-      if (norm === loc || norm.startsWith(`${loc}-`) || norm.startsWith(`${loc}_`)) return loc
-    }
-    return undefined
-  }
   return (
-    probe(input)
-    ?? probe(process.env['LC_ALL'])
-    ?? probe(process.env['LC_MESSAGES'])
-    ?? probe(process.env['LANG'])
+    probeLocaleTag(input)
+    ?? probeLocaleTag(process.env['LC_ALL'])
+    ?? probeLocaleTag(process.env['LC_MESSAGES'])
+    ?? probeLocaleTag(process.env['LANG'])
     ?? 'en'
   )
 }
@@ -687,12 +697,14 @@ const CATALOG: Record<HostLocale, Record<MessageKey, string>> = {
   ru: RU,
 }
 
+const VAR_TOKEN_RE = /\{([A-Za-z0-9_]+)\}/g
+
 export function t(locale: HostLocale, key: MessageKey, vars?: Record<string, string | number>): string {
-  let template: string = CATALOG[locale]?.[key] ?? EN[key]
-  if (vars !== undefined) {
-    for (const [k, v] of Object.entries(vars)) {
-      template = template.replaceAll(`{${k}}`, String(v))
-    }
-  }
-  return template
+  const template: string = CATALOG[locale]?.[key] ?? EN[key]
+  if (vars === undefined) return template
+  if (template.indexOf('{') === -1) return template
+  return template.replace(VAR_TOKEN_RE, (match, token: string) => {
+    const val = vars[token]
+    return val !== undefined ? String(val) : match
+  })
 }

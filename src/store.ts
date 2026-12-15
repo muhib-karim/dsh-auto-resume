@@ -9,13 +9,14 @@
  * - last boot recovery summary,
  * - optional local config overrides for headless profiles without `settings`.
  *
- * Writes are serialized and atomic (write temp file + rename), so an abrupt
- * SIGKILL or OOM kill can never leave a half-written JSON file behind.
+ * Writes use exclusive temp files (`O_CREAT|O_EXCL`, mode `0600`), explicit `fsync()`,
+ * and atomic `rename()`, with write coalescing under bursty event traffic and
+ * O(1) in-memory lookup indexes (`pausedSet`).
  *
  * @module dsh-auto-resume/store
  */
 
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -25,6 +26,8 @@ import { sanitizeConfigPatch } from './config.ts'
 export const STATE_SCHEMA_VERSION = 1
 export const MAX_HISTORY_ENTRIES = 50
 export const MAX_BREAKER_ENTRIES = 200
+export const MAX_ACTIVE_SESSIONS = 200
+export const MAX_PAUSED_SESSIONS = 1000
 
 export interface ActiveSessionRecord {
   sessionId: string
@@ -118,9 +121,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function isSafeKey(key: string): boolean {
+  return key.length > 0 && key !== '__proto__' && key !== 'constructor' && key !== 'prototype'
+}
+
 function parseActiveSession(key: string, value: unknown): ActiveSessionRecord | undefined {
-  if (!isRecord(value)) return undefined
-  const sessionId = typeof value['sessionId'] === 'string' && value['sessionId'].length > 0 ? value['sessionId'] : key
+  if (!isSafeKey(key) || !isRecord(value)) return undefined
+  const rawId = typeof value['sessionId'] === 'string' && isSafeKey(value['sessionId']) ? value['sessionId'] : key
   const startedAt = typeof value['startedAt'] === 'number' && Number.isFinite(value['startedAt']) ? value['startedAt'] : 0
   const updatedAt = typeof value['updatedAt'] === 'number' && Number.isFinite(value['updatedAt']) ? value['updatedAt'] : startedAt
   const title = typeof value['title'] === 'string' && value['title'].length > 0 ? value['title'] : undefined
@@ -133,7 +140,7 @@ function parseActiveSession(key: string, value: unknown): ActiveSessionRecord | 
     ? Math.round(value['delegationDepth'])
     : undefined
   return {
-    sessionId,
+    sessionId: rawId,
     ...(title !== undefined ? { title } : {}),
     startedAt,
     updatedAt,
@@ -186,9 +193,9 @@ function parseHistoryEntry(value: unknown): RecoveryHistoryEntry | undefined {
 function parseBootSummary(value: unknown): BootSummary | undefined {
   if (!isRecord(value)) return undefined
   const bootId = typeof value['bootId'] === 'string' ? value['bootId'] : undefined
-  const startedAt = typeof value['startedAt'] === 'number' ? value['startedAt'] : undefined
+  const startedAt = typeof value['startedAt'] === 'number' && Number.isFinite(value['startedAt']) ? value['startedAt'] : undefined
   if (bootId === undefined || startedAt === undefined) return undefined
-  const completedAt = typeof value['completedAt'] === 'number' ? value['completedAt'] : undefined
+  const completedAt = typeof value['completedAt'] === 'number' && Number.isFinite(value['completedAt']) ? value['completedAt'] : undefined
   return {
     bootId,
     trigger: value['trigger'] === 'manual' ? 'manual' : 'boot',
@@ -213,12 +220,13 @@ export function decodeStateDocument(raw: unknown): AutoResumeStateDocument {
   }
 
   const pausedSessions = Array.isArray(raw['pausedSessions'])
-    ? [...new Set(raw['pausedSessions'].filter((s): s is string => typeof s === 'string' && s.length > 0))]
+    ? [...new Set(raw['pausedSessions'].filter((s): s is string => typeof s === 'string' && s.length > 0))].slice(-MAX_PAUSED_SESSIONS)
     : []
 
   const circuitBreakers: Record<string, CircuitBreakerRecord> = {}
   if (isRecord(raw['circuitBreakers'])) {
     for (const [k, v] of Object.entries(raw['circuitBreakers'])) {
+      if (!isSafeKey(k)) continue
       const parsed = parseBreaker(v)
       if (parsed !== undefined) circuitBreakers[k] = parsed
     }
@@ -248,24 +256,34 @@ export function decodeStateDocument(raw: unknown): AutoResumeStateDocument {
 
 async function atomicWriteJson(filePath: string, payload: unknown): Promise<void> {
   const dir = dirname(filePath)
-  await mkdir(dir, { recursive: true })
-  const tmpPath = `${filePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const tmpPath = `${filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
   const content = `${JSON.stringify(payload, null, 2)}\n`
+  let fh: Awaited<ReturnType<typeof open>> | undefined
   try {
-    await writeFile(tmpPath, content, 'utf8')
+    fh = await open(tmpPath, 'wx', 0o600)
+    await fh.writeFile(content, 'utf8')
+    await fh.sync()
+    await fh.close()
+    fh = undefined
     await rename(tmpPath, filePath)
   } catch (error) {
+    if (fh !== undefined) {
+      await fh.close().catch(() => {})
+    }
     await unlink(tmpPath).catch(() => {})
     throw error
   }
 }
 
-/** In-memory state backed by serialized atomic persistence on disk. */
+/** In-memory state backed by coalesced, fsync-durable atomic persistence and O(1) lookup sets. */
 export class AutoResumeStore {
   readonly filePath: string
   private doc: AutoResumeStateDocument = emptyStateDocument()
+  private pausedSet = new Set<string>()
   private loaded = false
-  private writeChain: Promise<void> = Promise.resolve()
+  private dirty = false
+  private activeWrite: Promise<void> | undefined
 
   constructor(filePath: string = defaultStatePath()) {
     this.filePath = filePath
@@ -276,42 +294,93 @@ export class AutoResumeStore {
     try {
       const raw = await readFile(this.filePath, 'utf8')
       this.doc = decodeStateDocument(JSON.parse(raw))
-    } catch {
+    } catch (error) {
+      // Preserve corrupt state files for forensic inspection instead of silently discarding them.
+      const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+      if (code !== 'ENOENT') {
+        const backup = `${this.filePath}.corrupt-${Date.now()}`
+        await rename(this.filePath, backup).catch(() => {})
+      }
       this.doc = emptyStateDocument()
     }
+    this.rebuildIndexes()
     this.loaded = true
     return this.snapshot()
+  }
+
+  /** O(1) paused-session check (avoids structuredClone + O(N) array scan). */
+  isPaused(sessionId: string): boolean {
+    return this.pausedSet.has(sessionId)
+  }
+
+  /** O(1) read of a single active session record without cloning the entire store. */
+  getActiveSession(sessionId: string): ActiveSessionRecord | undefined {
+    return this.doc.activeSessions[sessionId]
+  }
+
+  /** O(1) read of a single circuit breaker record without cloning the entire store. */
+  getCircuitBreaker(sessionId: string): CircuitBreakerRecord | undefined {
+    return this.doc.circuitBreakers[sessionId]
   }
 
   snapshot(): AutoResumeStateDocument {
     return structuredClone(this.doc)
   }
 
-  /** Synchronously mutate in-memory state and schedule a serialized atomic flush. */
+  /** Synchronously mutate in-memory state and schedule a coalesced atomic flush. */
   mutate(updater: (doc: AutoResumeStateDocument) => boolean | void): Promise<void> {
     const changed = updater(this.doc)
-    if (changed === false) return this.writeChain
+    if (changed === false) return this.flush()
     this.pruneBoundedCollections()
-    return this.persist()
+    this.rebuildIndexes()
+    return this.schedulePersist()
   }
 
-  /** Wait for every queued write to settle on disk. */
-  flush(): Promise<void> {
-    return this.writeChain
+  /** Wait for every queued write (including coalesced mutations) to settle on disk. */
+  async flush(): Promise<void> {
+    while (this.activeWrite !== undefined) {
+      await this.activeWrite.catch(() => {})
+    }
   }
 
-  private persist(): Promise<void> {
-    const copy = structuredClone(this.doc)
-    const next = this.writeChain
-      .catch(() => {})
-      .then(() => atomicWriteJson(this.filePath, copy))
-    this.writeChain = next.catch(() => {})
-    return next
+  private schedulePersist(): Promise<void> {
+    this.dirty = true
+    if (this.activeWrite === undefined) {
+      this.activeWrite = this.drainWrites().finally(() => {
+        this.activeWrite = undefined
+      })
+    }
+    return this.activeWrite
+  }
+
+  private async drainWrites(): Promise<void> {
+    while (this.dirty) {
+      this.dirty = false
+      const copy = structuredClone(this.doc)
+      await atomicWriteJson(this.filePath, copy)
+    }
+  }
+
+  private rebuildIndexes(): void {
+    this.pausedSet = new Set(this.doc.pausedSessions)
   }
 
   private pruneBoundedCollections(): void {
     if (this.doc.history.length > MAX_HISTORY_ENTRIES) {
       this.doc.history = this.doc.history.slice(-MAX_HISTORY_ENTRIES)
+    }
+    if (this.doc.pausedSessions.length > MAX_PAUSED_SESSIONS) {
+      this.doc.pausedSessions = this.doc.pausedSessions.slice(-MAX_PAUSED_SESSIONS)
+    }
+    const activeKeys = Object.keys(this.doc.activeSessions)
+    if (activeKeys.length > MAX_ACTIVE_SESSIONS) {
+      const sorted = activeKeys
+        .map((k) => [k, this.doc.activeSessions[k]?.updatedAt ?? 0] as const)
+        .sort((a, b) => b[1] - a[1])
+      const keep = new Set(sorted.slice(0, MAX_ACTIVE_SESSIONS).map(([k]) => k))
+      for (const k of activeKeys) {
+        if (!keep.has(k)) delete this.doc.activeSessions[k]
+      }
     }
     const breakerKeys = Object.keys(this.doc.circuitBreakers)
     if (breakerKeys.length > MAX_BREAKER_ENTRIES) {

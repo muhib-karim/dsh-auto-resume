@@ -1,13 +1,13 @@
 {
   "name": "dsh-auto-resume",
-  "version": "0.2.3",
+  "version": "0.2.5",
   "title": {
     "en": "DSH Auto Resume",
-    "zh": "DSH 自动续跑"
+    "zh": "DSH \u81ea\u52a8\u7eed\u8dd1"
   },
   "summary": {
     "en": "Automatically resumes interrupted chats and re-arms active /goal runs after engine restarts.",
-    "zh": "引擎重启后自动续跑被打断的对话并重新激活运行中的 /goal 目标。"
+    "zh": "\u5f15\u64ce\u91cd\u542f\u540e\u81ea\u52a8\u7eed\u8dd1\u88ab\u6253\u65ad\u7684\u5bf9\u8bdd\u5e76\u91cd\u65b0\u6fc0\u6d3b\u8fd0\u884c\u4e2d\u7684 /goal \u76ee\u6807\u3002"
   },
   "category": "productivity",
   "screenshots": [],

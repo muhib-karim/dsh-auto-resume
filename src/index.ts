@@ -54,7 +54,19 @@ export {
   type ResumeMode,
 } from './config.ts'
 export {
+  activeEngineName,
+  computeBackoffDelayMs,
+  evaluateBreakerBudget,
+  classifyCommandInput,
+  classifyCommandsBatch,
+  classifyCommandOpcodes,
+  type BreakerBudgetEvaluation,
+  type ClassifiedCommand,
+} from './native.ts'
+export {
   analyzeSessionLog,
+  analyzeSessionsBatch,
+  analyzeJsonlTranscriptsBatch,
   classifyTurnEndReason,
   isSubagentHeader,
   isAutoResumeMessageData,

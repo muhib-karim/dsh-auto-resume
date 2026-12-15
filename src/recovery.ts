@@ -24,10 +24,10 @@ import {
   type SessionRecoveryAssessment,
 } from './analyzer.ts'
 import type { ResolvedAutoResumeConfig } from './config.ts'
+import { computeBackoffDelayMs, evaluateBreakerBudget } from './native.ts'
 import {
   AutoResumeStore,
   type ActiveSessionRecord,
-  type AutoResumeStateDocument,
   type BootSummary,
   type RecoveryHistoryEntry,
   type RecoveryOutcome,
@@ -161,6 +161,12 @@ interface PreparedRecovery {
   attempt: number
 }
 
+type TriageResult =
+  | { readonly kind: 'ready'; readonly plan: PreparedRecovery }
+  | { readonly kind: 'skipped'; readonly outcome: RecoveryOutcome }
+
+const MAX_LIVE_TITLES = 500
+
 export class AutoResumeEngine {
   readonly bootId: string = randomUUID().slice(0, 8)
   readonly store: AutoResumeStore
@@ -171,7 +177,10 @@ export class AutoResumeEngine {
   private disposed = false
   private scanning = false
   private bootDelayPending = false
+  private bootScheduled = false
   private activeScan: Promise<BootSummary> | undefined
+  /** Per-session deduplication map preventing concurrent double-resumes. */
+  private readonly inFlightResumes = new Map<string, Promise<RecoveryOutcome>>()
   /** Snapshot of sessions that were recorded active in the PREVIOUS engine process. */
   private previousActiveSessions: Record<string, ActiveSessionRecord> = {}
   /** In-memory title cache for live sessions. */
@@ -221,6 +230,9 @@ export class AutoResumeEngine {
     this.stopController.abort()
     await this.store.flush()
     this.listeners.clear()
+    this.liveTitles.clear()
+    this.liveAwaitingInput.clear()
+    this.inFlightResumes.clear()
   }
 
   getStatus(): AutoResumeStatusSnapshot {
@@ -276,7 +288,7 @@ export class AutoResumeEngine {
   onAgentCreated(agent: LiveAgentLike): void {
     if (this.disposed || !this.isTrackableHeader(agent.session.header)) return
     const title = extractTitle(agent.session)
-    if (title !== undefined) this.liveTitles.set(agent.id, title)
+    if (title !== undefined) this.rememberTitle(agent.id, title)
     this.syncLiveAgent(agent)
   }
 
@@ -289,11 +301,22 @@ export class AutoResumeEngine {
     }
   }
 
+  private rememberTitle(sessionId: string, title: string): void {
+    if (this.liveTitles.has(sessionId)) {
+      this.liveTitles.delete(sessionId)
+    } else if (this.liveTitles.size >= MAX_LIVE_TITLES) {
+      const oldest = this.liveTitles.keys().next().value
+      if (oldest !== undefined) this.liveTitles.delete(oldest)
+    }
+    this.rememberTitle(sessionId, title)
+  }
+
   onAgentDisposed(agent: LiveAgentLike): void {
     // Deliberately DO NOT erase `activeSessions[agent.id]` here:
     // during an engine shutdown/restart, agents dispose while running, and
     // keeping the record ensures the next process knows to inspect & resume it.
     this.liveAwaitingInput.delete(agent.id)
+    this.liveTitles.delete(agent.id)
   }
 
   onGoalChanged(agent: LiveAgentLike): void {
@@ -310,7 +333,7 @@ export class AutoResumeEngine {
       case 'session/title': {
         if (typeof data?.['title'] === 'string' && data['title'].trim().length > 0) {
           const title = data['title'].trim()
-          this.liveTitles.set(sessionId, title)
+          this.rememberTitle(sessionId, title)
           void this.store.mutate((doc) => {
             const existing = doc.activeSessions[sessionId]
             if (existing === undefined) return false
@@ -511,7 +534,7 @@ export class AutoResumeEngine {
   ): void {
     const ts = this.now()
     const title = this.liveTitles.get(agent.id) ?? extractTitle(agent.session)
-    if (title !== undefined) this.liveTitles.set(agent.id, title)
+    if (title !== undefined) this.rememberTitle(agent.id, title)
     const awaiting = (this.liveAwaitingInput.get(agent.id)?.size ?? 0) > 0
     void this.store.mutate((doc) => {
       const prev = doc.activeSessions[agent.id]
@@ -582,8 +605,11 @@ export class AutoResumeEngine {
     return count
   }
 
-  /** Manually inspect and attempt recovery on a single specific session ID. */
+  /** Manually inspect and attempt recovery on a single specific session ID (deduplicated). */
   async resumeSession(sessionId: string): Promise<RecoveryOutcome> {
+    const existing = this.inFlightResumes.get(sessionId)
+    if (existing !== undefined) return existing
+
     const config = this.host.getConfig()
     const summary: BootSummary = {
       bootId: this.bootId,
@@ -595,21 +621,21 @@ export class AutoResumeEngine {
       circuitBroken: 0,
       failed: 0,
     }
-    const candidate = await this.triageOneSession(sessionId, config, 'manual', summary)
-    if (candidate === undefined) {
-      return this.store.snapshot().history.at(-1)?.outcome ?? 'skipped-no-work'
+    const triaged = await this.triageOneSession(sessionId, config, 'manual', summary)
+    if (triaged.kind === 'skipped') {
+      return triaged.outcome
     }
-    const outcome = await this.executePreparedResume(candidate, config, 'manual', summary)
-    return outcome
+    return this.executePreparedResume(triaged.plan, config, 'manual', summary)
   }
 
   // ── Boot & Manual Recovery Orchestration ─────────────────────────────────
 
-  /** Schedule the one-shot startup recovery pass after `startupDelaySeconds`. */
+  /** Schedule the one-shot startup recovery pass after `startupDelaySeconds` (idempotent). */
   scheduleBootRecovery(): void {
-    if (this.disposed) return
+    if (this.disposed || this.bootScheduled) return
     const config = this.host.getConfig()
     if (!config.enabled) return
+    this.bootScheduled = true
     const delayMs = config.startupDelaySeconds * 1000
     this.bootDelayPending = delayMs > 0
     this.emitChange()
@@ -701,7 +727,7 @@ export class AutoResumeEngine {
         batch.map((sessionId) => this.triageOneSession(sessionId, config, trigger, summary, previousSnapshot)),
       )
       for (const item of results) {
-        if (item !== undefined) prepared.push(item)
+        if (item.kind === 'ready') prepared.push(item.plan)
       }
     }
 
@@ -764,9 +790,18 @@ export class AutoResumeEngine {
       }
       if (this.disposed || this.stopController.signal.aborted) break
 
-      if (launchedRef.count > 0 && config.staggerMs > 0) {
-        await sleep(config.staggerMs, this.stopController.signal)
-        if (this.disposed || this.stopController.signal.aborted) break
+      if (config.staggerMs > 0) {
+        const delayMs = computeBackoffDelayMs(
+          launchedRef.count,
+          item.attempt,
+          config.staggerMs,
+          Math.min(30_000, config.staggerMs * 4),
+          `${this.bootId}:${item.sessionId}`,
+        )
+        if (delayMs > 0) {
+          await sleep(delayMs, this.stopController.signal)
+          if (this.disposed || this.stopController.signal.aborted) break
+        }
       }
       launchedRef.count += 1
 
@@ -841,39 +876,40 @@ export class AutoResumeEngine {
     return ordered
   }
 
-  /** Phase 1: Pure read-only inspection & guardrail checks. Returns a ready plan or `undefined`. */
+  /** Phase 1: Pure read-only inspection & guardrail checks with O(1) store lookups. */
   private async triageOneSession(
     sessionId: string,
     config: ResolvedAutoResumeConfig,
     trigger: 'boot' | 'manual',
     summary: BootSummary,
     previousSnapshot: Record<string, ActiveSessionRecord> = this.previousActiveSessions,
-  ): Promise<PreparedRecovery | undefined> {
-    if (this.disposed || this.stopController.signal.aborted) return undefined
+  ): Promise<TriageResult> {
+    if (this.disposed || this.stopController.signal.aborted) {
+      return { kind: 'skipped', outcome: 'skipped-no-work' }
+    }
 
-    const doc = this.store.snapshot()
-    const fromLedger = previousSnapshot[sessionId] ?? doc.activeSessions[sessionId]
+    const fromLedger = previousSnapshot[sessionId] ?? this.store.getActiveSession(sessionId)
 
     if (this.host.isArchived(sessionId)) {
       if (fromLedger !== undefined) {
         summary.skipped += 1
         await this.recordHistory(sessionId, fromLedger.title, trigger, 'archived', 'skipped-archived')
       }
-      return undefined
+      return { kind: 'skipped', outcome: 'skipped-archived' }
     }
 
-    if (doc.pausedSessions.includes(sessionId)) {
+    if (this.store.isPaused(sessionId)) {
       if (fromLedger !== undefined) {
         summary.skipped += 1
         await this.recordHistory(sessionId, fromLedger.title, trigger, 'paused', 'skipped-paused')
       }
-      return undefined
+      return { kind: 'skipped', outcome: 'skipped-paused' }
     }
 
     const alreadyLive = this.host.getLiveAgent(sessionId)
     if (alreadyLive !== undefined && alreadyLive.status !== 'idle') {
       summary.skipped += 1
-      return undefined
+      return { kind: 'skipped', outcome: 'skipped-busy' }
     }
 
     let loaded: { header: SessionHeaderLike; events: readonly SessionEventLike[] } | undefined
@@ -884,33 +920,33 @@ export class AutoResumeEngine {
         summary.failed += 1
         await this.recordHistory(sessionId, fromLedger.title, trigger, 'load-error', 'failed', String(error))
       }
-      return undefined
+      return { kind: 'skipped', outcome: 'failed' }
     }
-    if (loaded === undefined) return undefined
+    if (loaded === undefined) return { kind: 'skipped', outcome: 'skipped-no-work' }
 
     const assessment = analyzeSessionLog(loaded.header, loaded.events, {
       resumeSubagents: config.resumeSubagents,
       maxSubagentDepth: config.maxSubagentDepth,
     })
     if (!assessment.eligible || assessment.interruption === 'none') {
-      return undefined
+      return { kind: 'skipped', outcome: 'skipped-no-work' }
     }
 
     if (assessment.isSubagent === true) {
-      if (assessment.parentSession === undefined) return undefined
+      if (assessment.parentSession === undefined) return { kind: 'skipped', outcome: 'skipped-no-work' }
       if (this.host.isArchived(assessment.parentSession)) {
         if (fromLedger !== undefined) {
           summary.skipped += 1
           await this.recordHistory(sessionId, assessment.title, trigger, 'archived', 'skipped-archived', undefined, true)
         }
-        return undefined
+        return { kind: 'skipped', outcome: 'skipped-archived' }
       }
-      if (doc.pausedSessions.includes(assessment.parentSession)) {
+      if (this.store.isPaused(assessment.parentSession)) {
         if (fromLedger !== undefined) {
           summary.skipped += 1
           await this.recordHistory(sessionId, assessment.title, trigger, 'paused', 'skipped-paused', undefined, true)
         }
-        return undefined
+        return { kind: 'skipped', outcome: 'skipped-paused' }
       }
     }
 
@@ -918,7 +954,7 @@ export class AutoResumeEngine {
       if (!assessment.hasResumableGoal || config.resumeMode === 'turns-only') {
         summary.skipped += 1
         await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, 'skipped-mode', 'Graceful restart resume disabled')
-        return undefined
+        return { kind: 'skipped', outcome: 'skipped-mode' }
       }
     }
 
@@ -930,7 +966,7 @@ export class AutoResumeEngine {
     if (!canResumeGoal && !canResumeTurn) {
       summary.skipped += 1
       await this.recordHistory(sessionId, assessment.title, trigger, assessment.interruption, 'skipped-mode', `Mode=${config.resumeMode}`)
-      return undefined
+      return { kind: 'skipped', outcome: 'skipped-mode' }
     }
 
     const now = this.now()
@@ -948,7 +984,7 @@ export class AutoResumeEngine {
           `Last active ${Math.round(ageMs / 60_000)}m ago (limit ${config.maxAgeMinutes}m)`,
         )
       }
-      return undefined
+      return { kind: 'skipped', outcome: 'skipped-stale' }
     }
 
     const awaitingInput = assessment.awaitingUserInput || (fromLedger?.awaitingUserInput === true)
@@ -962,10 +998,10 @@ export class AutoResumeEngine {
         'skipped-awaiting-input',
         'Interrupted while waiting for user approval or question response',
       )
-      return undefined
+      return { kind: 'skipped', outcome: 'skipped-awaiting-input' }
     }
 
-    const breakerCheck = this.evaluateBreaker(doc, sessionId, config, now)
+    const breakerCheck = this.evaluateBreaker(sessionId, config, now)
     if (breakerCheck.tripped) {
       summary.circuitBroken += 1
       await this.tripBreaker(sessionId, breakerCheck.reason)
@@ -977,20 +1013,41 @@ export class AutoResumeEngine {
         'circuit-broken',
         breakerCheck.reason,
       )
-      return undefined
+      return { kind: 'skipped', outcome: 'circuit-broken' }
     }
 
     return {
-      sessionId,
-      assessment,
-      canResumeGoal,
-      canResumeTurn,
-      attempt: breakerCheck.recentAttempts + 1,
+      kind: 'ready',
+      plan: {
+        sessionId,
+        assessment,
+        canResumeGoal,
+        canResumeTurn,
+        attempt: breakerCheck.recentAttempts + 1,
+      },
     }
   }
 
   /** Phase 2: Activate one triaged session and deliver its continuation / goal re-arm. */
-  private async executePreparedResume(
+  private executePreparedResume(
+    item: PreparedRecovery,
+    config: ResolvedAutoResumeConfig,
+    trigger: 'boot' | 'manual',
+    summary: BootSummary,
+    resumedChildren?: ReadonlyArray<{ sessionId: string; title?: string }>,
+  ): Promise<RecoveryOutcome> {
+    const existing = this.inFlightResumes.get(item.sessionId)
+    if (existing !== undefined) return existing
+    const run = this.executePreparedResumeInner(item, config, trigger, summary, resumedChildren).finally(() => {
+      if (this.inFlightResumes.get(item.sessionId) === run) {
+        this.inFlightResumes.delete(item.sessionId)
+      }
+    })
+    this.inFlightResumes.set(item.sessionId, run)
+    return run
+  }
+
+  private async executePreparedResumeInner(
     item: PreparedRecovery,
     config: ResolvedAutoResumeConfig,
     trigger: 'boot' | 'manual',
@@ -1064,12 +1121,11 @@ export class AutoResumeEngine {
     // 1. Prefer re-arming an active `/goal` — `goal-round-driver` automatically drives the next round!
     if (plan.canResumeGoal && this.host.getGoal !== undefined && this.host.resumeGoal !== undefined) {
       const liveGoal = this.host.getGoal(agent)
-      if (
-        liveGoal !== undefined
-        && liveGoal.phase === 'active'
-        && liveGoal.activation !== 'armed'
-        && liveGoal.roundsStarted < liveGoal.maxGoalRounds
-      ) {
+      if (liveGoal !== undefined && liveGoal.phase === 'active' && liveGoal.roundsStarted < liveGoal.maxGoalRounds) {
+        // If another path already re-armed the goal while we waited, stand down instead of injecting a duplicate prompt.
+        if (liveGoal.activation === 'armed') {
+          return 'skipped-busy'
+        }
         this.host.resumeGoal(agent, { id: liveGoal.id, revision: liveGoal.revision })
         await this.host.flushSession(agent.session)
         return 'rearmed-goal'
@@ -1110,25 +1166,24 @@ export class AutoResumeEngine {
   }
 
   private evaluateBreaker(
-    doc: AutoResumeStateDocument,
     sessionId: string,
     config: ResolvedAutoResumeConfig,
     now: number,
   ): { tripped: boolean; recentAttempts: number; reason: string } {
     const windowMs = config.cooldownWindowMinutes * 60_000
-    const record = doc.circuitBreakers[sessionId]
+    const record = this.store.getCircuitBreaker(sessionId)
     if (record === undefined) {
       return { tripped: false, recentAttempts: 0, reason: '' }
     }
-    const recent = record.attempts.filter((ts) => now - ts <= windowMs)
-    if (recent.length >= config.maxAutoResumesPerSession) {
+    const evalRes = evaluateBreakerBudget(record.attempts, now, windowMs, config.maxAutoResumesPerSession)
+    if (evalRes.tripped) {
       return {
         tripped: true,
-        recentAttempts: recent.length,
-        reason: `Reached ${recent.length}/${config.maxAutoResumesPerSession} auto-resumes within ${config.cooldownWindowMinutes}m`,
+        recentAttempts: evalRes.recentAttempts,
+        reason: `Reached ${evalRes.recentAttempts}/${config.maxAutoResumesPerSession} auto-resumes within ${config.cooldownWindowMinutes}m`,
       }
     }
-    return { tripped: false, recentAttempts: recent.length, reason: '' }
+    return { tripped: false, recentAttempts: evalRes.recentAttempts, reason: '' }
   }
 
   private async recordBreakerAttempt(sessionId: string, config: ResolvedAutoResumeConfig, now: number): Promise<void> {

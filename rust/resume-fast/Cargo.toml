@@ -1,0 +1,24 @@
+[package]
+name = "resume-fast"
+version = "0.2.5"
+edition = "2021"
+license = "MIT"
+description = "Parallel session transcript scanner, exponential backoff/jitter budget scheduler, and 8-language trigger/command classifier for dsh-auto-resume"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+napi = { version = "3", default-features = false, features = ["napi8"] }
+napi-derive = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

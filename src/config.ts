@@ -229,7 +229,7 @@ export function sanitizeConfigPatch(input: Record<string, unknown>): Partial<Res
  * Every field carries `.volatile()` so DSH Web, Desktop, and DSH-Go render
  * live-editable controls that apply immediately without restarting the engine.
  */
-export const Config = z.object({
+export const Config: z<RawAutoResumeConfig> = z.object({
   enabled: z.boolean().default(DEFAULT_CONFIG.enabled).volatile()
     .description('Automatically resume interrupted conversations and active goals after engine restarts.'),
   resumeMode: z.union([
@@ -460,4 +460,4 @@ export const Config = z.object({
     panelLayout: 'Стиль панели DSH-Go (вкладки или компактный вид).',
     panelAccent: 'Цвет акцента панели DSH-Go.',
   },
-})
+}) as unknown as z<RawAutoResumeConfig>

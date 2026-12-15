@@ -74,45 +74,8 @@ declare function sanitizeConfigPatch(input: Record<string, unknown>): Partial<Re
  * Every field carries `.volatile()` so DSH Web, Desktop, and DSH-Go render
  * live-editable controls that apply immediately without restarting the engine.
  */
-declare const Config: z<Schemastery.ObjectS<NoInfer<{
-  enabled: z<boolean, boolean, "volatile-defined">;
-  resumeMode: z<"all" | "turns-only" | "goals-only", "all" | "turns-only" | "goals-only", "volatile-defined">;
-  includeGracefulRestart: z<boolean, boolean, "volatile-defined">;
-  includeColdScan: z<boolean, boolean, "volatile-defined">;
-  skipAwaitingUserInput: z<boolean, boolean, "volatile-defined">;
-  resumeSubagents: z<boolean, boolean, "volatile-defined">;
-  maxSubagentDepth: z<number, number, "volatile-defined">;
-  startupDelaySeconds: z<number, number, "volatile-defined">;
-  staggerMs: z<number, number, "volatile-defined">;
-  maxConcurrentResumes: z<number, number, "volatile-defined">;
-  maxAgeMinutes: z<number, number, "volatile-defined">;
-  maxAutoResumesPerSession: z<number, number, "volatile-defined">;
-  cooldownWindowMinutes: z<number, number, "volatile-defined">;
-  continuePrompt: z<string, string, "volatile-defined">;
-  subagentContinuePrompt: z<string, string, "volatile-defined">;
-  locale: z<"auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "volatile-defined">;
-  panelLayout: z<"tabs" | "compact", "tabs" | "compact", "volatile-defined">;
-  panelAccent: z<"green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "volatile-defined">;
-}>>, Schemastery.ObjectT<NoInfer<{
-  enabled: z<boolean, boolean, "volatile-defined">;
-  resumeMode: z<"all" | "turns-only" | "goals-only", "all" | "turns-only" | "goals-only", "volatile-defined">;
-  includeGracefulRestart: z<boolean, boolean, "volatile-defined">;
-  includeColdScan: z<boolean, boolean, "volatile-defined">;
-  skipAwaitingUserInput: z<boolean, boolean, "volatile-defined">;
-  resumeSubagents: z<boolean, boolean, "volatile-defined">;
-  maxSubagentDepth: z<number, number, "volatile-defined">;
-  startupDelaySeconds: z<number, number, "volatile-defined">;
-  staggerMs: z<number, number, "volatile-defined">;
-  maxConcurrentResumes: z<number, number, "volatile-defined">;
-  maxAgeMinutes: z<number, number, "volatile-defined">;
-  maxAutoResumesPerSession: z<number, number, "volatile-defined">;
-  cooldownWindowMinutes: z<number, number, "volatile-defined">;
-  continuePrompt: z<string, string, "volatile-defined">;
-  subagentContinuePrompt: z<string, string, "volatile-defined">;
-  locale: z<"auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "auto" | "en" | "zh" | "ja" | "ko" | "es" | "fr" | "de" | "ru", "volatile-defined">;
-  panelLayout: z<"tabs" | "compact", "tabs" | "compact", "volatile-defined">;
-  panelAccent: z<"green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "green" | "app" | "teal" | "blue" | "indigo" | "violet" | "amber", "volatile-defined">;
-}>>, "plain">;
+declare const Config: z<RawAutoResumeConfig>;
+/** Package version injected at build time by tsdown (falls back cleanly in Vitest/tsx). */
 declare const PLUGIN_VERSION: string;
 /** Stable identity and wire constants for DSH Auto Resume. */
 declare const PLUGIN_PACKAGE_NAME = "dsh-auto-resume";
@@ -125,6 +88,28 @@ declare function formatParentResumedChildrenNote(children: ReadonlyArray<{
   sessionId: string;
   title?: string;
 }>): string;
+interface BreakerBudgetEvaluation {
+  tripped: boolean;
+  recentAttempts: number;
+  remainingBudget: number;
+  nextEligibleAt: number;
+}
+interface ClassifiedCommand {
+  canonical: string;
+  subArg: string | null;
+  detectedLocale: string | null;
+  known: boolean;
+}
+declare function activeEngineName(): 'rust-napi' | 'ts-fallback';
+/** Compute deterministic exponential backoff + bounded ±15% decorrelated jitter. */
+declare function computeBackoffDelayMs(slotIndex: number, attempt: number, staggerMs: number, maxBackoffMs: number, seed: string): number;
+/** Clock-skew-safe sliding-window circuit breaker budget check. */
+declare function evaluateBreakerBudget(attempts: readonly number[], nowMs: number, windowMs: number, maxResumes: number): BreakerBudgetEvaluation;
+/** Multi-locale (8-language) command classifier (O(1) in-process Map lookup). */
+declare function classifyCommandInput(rawInput: string): ClassifiedCommand;
+declare function classifyCommandsBatch(inputs: readonly string[]): ClassifiedCommand[];
+/** Zero-JSON bulk 8-language command opcode classifier (Rust N-API Buffer accelerated). */
+declare function classifyCommandOpcodes(linesBlob: string): Uint8Array;
 /**
  * Pure, deterministic session event-log analyzer.
  *
@@ -215,6 +200,20 @@ declare function isAutoResumeMessageData(data: unknown): boolean;
 declare function isHumanUserMessageData(data: unknown): boolean;
 /** Analyze a session's header and ordered event log to determine recovery eligibility. */
 declare function analyzeSessionLog(header: SessionHeaderLike, events: readonly SessionEventLike[], options?: AnalyzeSessionOptions): SessionRecoveryAssessment;
+interface BatchSessionInput {
+  header: SessionHeaderLike;
+  events: readonly SessionEventLike[];
+}
+/**
+ * Batch-analyze multiple session logs (parallel Rust N-API accelerated when built,
+ * with 100% parity pure-TS fallback).
+ */
+declare function analyzeSessionsBatch(items: readonly BatchSessionInput[], options?: AnalyzeSessionOptions): SessionRecoveryAssessment[];
+/**
+ * Batch-analyze persisted DSH JSONL transcript files directly from disk
+ * (parallel multi-threaded Rust streaming I/O when built, pure-TS fallback otherwise).
+ */
+declare function analyzeJsonlTranscriptsBatch(paths: readonly string[], options?: AnalyzeSessionOptions): Array<SessionRecoveryAssessment | null>;
 interface ActiveSessionRecord {
   sessionId: string;
   title?: string;
@@ -272,20 +271,30 @@ declare function emptyStateDocument(): AutoResumeStateDocument;
 /** Resolve the default state file path inside `$DSH_HOME/plugins/dsh-auto-resume/state.json`. */
 declare function defaultStatePath(env?: NodeJS.ProcessEnv): string;
 declare function decodeStateDocument(raw: unknown): AutoResumeStateDocument;
-/** In-memory state backed by serialized atomic persistence on disk. */
+/** In-memory state backed by coalesced, fsync-durable atomic persistence and O(1) lookup sets. */
 declare class AutoResumeStore {
   readonly filePath: string;
   private doc;
+  private pausedSet;
   private loaded;
-  private writeChain;
+  private dirty;
+  private activeWrite;
   constructor(filePath?: string);
   load(): Promise<AutoResumeStateDocument>;
+  /** O(1) paused-session check (avoids structuredClone + O(N) array scan). */
+  isPaused(sessionId: string): boolean;
+  /** O(1) read of a single active session record without cloning the entire store. */
+  getActiveSession(sessionId: string): ActiveSessionRecord | undefined;
+  /** O(1) read of a single circuit breaker record without cloning the entire store. */
+  getCircuitBreaker(sessionId: string): CircuitBreakerRecord | undefined;
   snapshot(): AutoResumeStateDocument;
-  /** Synchronously mutate in-memory state and schedule a serialized atomic flush. */
+  /** Synchronously mutate in-memory state and schedule a coalesced atomic flush. */
   mutate(updater: (doc: AutoResumeStateDocument) => boolean | void): Promise<void>;
-  /** Wait for every queued write to settle on disk. */
+  /** Wait for every queued write (including coalesced mutations) to settle on disk. */
   flush(): Promise<void>;
-  private persist;
+  private schedulePersist;
+  private drainWrites;
+  private rebuildIndexes;
   private pruneBoundedCollections;
 }
 /** Minimal live agent interface required by the recovery engine. */
@@ -387,7 +396,10 @@ declare class AutoResumeEngine {
   private disposed;
   private scanning;
   private bootDelayPending;
+  private bootScheduled;
   private activeScan;
+  /** Per-session deduplication map preventing concurrent double-resumes. */
+  private readonly inFlightResumes;
   /** Snapshot of sessions that were recorded active in the PREVIOUS engine process. */
   private previousActiveSessions;
   /** In-memory title cache for live sessions. */
@@ -406,6 +418,7 @@ declare class AutoResumeEngine {
   private headerSubagentFields;
   onAgentCreated(agent: LiveAgentLike): void;
   onAgentStatus(agent: LiveAgentLike, status: string): void;
+  private rememberTitle;
   onAgentDisposed(agent: LiveAgentLike): void;
   onGoalChanged(agent: LiveAgentLike): void;
   onSessionEvent(session: LiveSessionLike, event: SessionEventLike): void;
@@ -417,19 +430,20 @@ declare class AutoResumeEngine {
   setSessionPaused(sessionId: string, paused: boolean): Promise<void>;
   resetCircuitBreakers(sessionId?: string): Promise<number>;
   clearHistory(): Promise<number>;
-  /** Manually inspect and attempt recovery on a single specific session ID. */
+  /** Manually inspect and attempt recovery on a single specific session ID (deduplicated). */
   resumeSession(sessionId: string): Promise<RecoveryOutcome>;
-  /** Schedule the one-shot startup recovery pass after `startupDelaySeconds`. */
+  /** Schedule the one-shot startup recovery pass after `startupDelaySeconds` (idempotent). */
   scheduleBootRecovery(): void;
   /** Run a serialized scan & recovery pass across ledger + (optional) persisted sessions. */
   scanAndResume(trigger: 'boot' | 'manual'): Promise<BootSummary>;
   private executeScan;
   private runRecoveryWave;
   private collectCandidateIds;
-  /** Phase 1: Pure read-only inspection & guardrail checks. Returns a ready plan or `undefined`. */
+  /** Phase 1: Pure read-only inspection & guardrail checks with O(1) store lookups. */
   private triageOneSession;
   /** Phase 2: Activate one triaged session and deliver its continuation / goal re-arm. */
   private executePreparedResume;
+  private executePreparedResumeInner;
   private activateAndResume;
   private evaluateBreaker;
   private recordBreakerAttempt;
@@ -509,4 +523,4 @@ declare const name = "auto-resume";
 declare const inject: string[];
 /** Cordis plugin entry point. */
 declare function apply(ctx: Context, rawConfig?: RawAutoResumeConfig): void;
-export { ALL_RESUME_MODES, AUTO_RESUME_RPC_PREFIX, type ActiveSessionRecord, type AnalyzeSessionOptions, AutoResumeEngine, type AutoResumeHostBridge, type AutoResumeStateDocument, type AutoResumeStatusSnapshot, AutoResumeStore, type AutoResumeWebStatus, type BootSummary, CORDIS_PLUGIN_NAME, type CircuitBreakerRecord, Config, DEFAULT_CONFIG, DEFAULT_CONTINUE_PROMPT, DEFAULT_SUBAGENT_CONTINUE_PROMPT, type DurableGoalSummary, type GoalViewLike, type InterruptionKind, type LiveAgentLike, type LiveSessionLike, PLUGIN_DISPLAY_NAME, PLUGIN_PACKAGE_NAME, PLUGIN_VERSION, type RawAutoResumeConfig, type RecoveryHistoryEntry, type RecoveryOutcome, type ResolvedAutoResumeConfig, type ResumeMode, type SessionEventLike, type SessionHeaderLike, type SessionRecoveryAssessment, type SubagentDescriptorMode, type SubagentResumeRequest, analyzeSessionLog, apply, buildPanelData, buildPanelView, buildWebStatus, classifyTurnEndReason, createControlKey, createWebRouteHandlers, decodeStateDocument, defaultStatePath, emptyStateDocument, executeAutoResumeCommand, formatParentResumedChildrenNote, hostIsLoopback, inject, isAutoResumeMessageData, isHumanUserMessageData, isResumeMode, isSubagentHeader, name, originIsLoopback, registerAutoResumeCommands, registerDshGoPanel, registerWebRoutes, resolveConfigSnapshot, sanitizeConfigPatch, unwrapVolatile };
+export { ALL_RESUME_MODES, AUTO_RESUME_RPC_PREFIX, type ActiveSessionRecord, type AnalyzeSessionOptions, AutoResumeEngine, type AutoResumeHostBridge, type AutoResumeStateDocument, type AutoResumeStatusSnapshot, AutoResumeStore, type AutoResumeWebStatus, type BootSummary, type BreakerBudgetEvaluation, CORDIS_PLUGIN_NAME, type CircuitBreakerRecord, type ClassifiedCommand, Config, DEFAULT_CONFIG, DEFAULT_CONTINUE_PROMPT, DEFAULT_SUBAGENT_CONTINUE_PROMPT, type DurableGoalSummary, type GoalViewLike, type InterruptionKind, type LiveAgentLike, type LiveSessionLike, PLUGIN_DISPLAY_NAME, PLUGIN_PACKAGE_NAME, PLUGIN_VERSION, type RawAutoResumeConfig, type RecoveryHistoryEntry, type RecoveryOutcome, type ResolvedAutoResumeConfig, type ResumeMode, type SessionEventLike, type SessionHeaderLike, type SessionRecoveryAssessment, type SubagentDescriptorMode, type SubagentResumeRequest, activeEngineName, analyzeJsonlTranscriptsBatch, analyzeSessionLog, analyzeSessionsBatch, apply, buildPanelData, buildPanelView, buildWebStatus, classifyCommandInput, classifyCommandOpcodes, classifyCommandsBatch, classifyTurnEndReason, computeBackoffDelayMs, createControlKey, createWebRouteHandlers, decodeStateDocument, defaultStatePath, emptyStateDocument, evaluateBreakerBudget, executeAutoResumeCommand, formatParentResumedChildrenNote, hostIsLoopback, inject, isAutoResumeMessageData, isHumanUserMessageData, isResumeMode, isSubagentHeader, name, originIsLoopback, registerAutoResumeCommands, registerDshGoPanel, registerWebRoutes, resolveConfigSnapshot, sanitizeConfigPatch, unwrapVolatile };
