@@ -17,6 +17,10 @@
   <img src="https://img.shields.io/badge/DSH-%3E%3D0.2.1--rc.2-teal.svg" alt="DSH" />
   <img src="https://img.shields.io/badge/DSH--Go-View%20v2%20Native-purple.svg" alt="DSH-Go 原生" />
   <img src="https://img.shields.io/badge/languages-8-amber.svg" alt="8 种语言" />
+  <a href="https://github.com/muhib-karim/dsh-auto-resume/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/dsh-auto-resume/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads" /></a>
+  <a href="https://github.com/muhib-karim/dsh-auto-resume/stargazers"><img src="https://img.shields.io/github/stars/muhib-karim/dsh-auto-resume?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars" /></a>
+  <a href="https://github.com/muhib-karim/dsh-auto-resume/network/members"><img src="https://img.shields.io/github/forks/muhib-karim/dsh-auto-resume?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks" /></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee" /></a>
 </p>
 
 **引擎重启后，再也不用逐个点开对话手动点“继续”了。**
@@ -87,6 +91,17 @@ Web / 桌面端控制台、DSH-Go 原生面板、实时插件设置与斜杠命�
 ## 隐私与状态
 
 仅在本地 `$DSH_HOME/plugins/dsh-auto-resume/state.json` 保存轻量运行状态（活跃会话 ID/标题、排除列表、防循环计数与最近 50 条恢复摘要），不读取任何密钥或凭据，且**零外部网络请求**。
+
+## Support
+
+<p align="center">
+  If <strong>dsh-auto-resume</strong> saves you time, consider supporting ongoing development:
+</p>
+<p align="center">
+  <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
+  </a>
+</p>
 
 ## 许可证
 
