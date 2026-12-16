@@ -3,111 +3,373 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DSH Auto Resume | Automatic Restart Recovery for DeepSeek Harness</title>
-  <meta name="description" content="Automatically resumes interrupted conversations and re-arms active /goal runs after a DeepSeek Harness (DSH) engine restart across Desktop, Web, CLI, and DSH-Go.">
-  <meta property="og:title" content="DSH Auto Resume">
+  <title>DSH Auto Resume — Host Daemon Recovery Spec</title>
+  <meta name="description" content="Automatically resumes interrupted conversations and re-arms active /goal runs after a DeepSeek Harness (DSH) engine restart across Desktop, Web, CLI, and DSH-Go in 8 languages.">
+  <meta property="og:title" content="DSH Auto Resume — Host Daemon Recovery Spec">
   <meta property="og:description" content="Host-level restart recovery for DeepSeek Harness across Desktop, Web, CLI, and DSH-Go.">
   <meta property="og:image" content="https://muhib-karim.github.io/dsh-auto-resume/assets/banner.png">
-  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #F6F4EE;
-      --surface: #EAE5DA;
-      --surface-strong: #DFD8C8;
-      --ink: #15181C;
-      --muted: #4B5563;
-      --accent: #0F766E;
-      --accent2: #1D4ED8;
+      color-scheme: light;
+      --canvas: #f3f5f8;
+      --surface: #ffffff;
+      --inset: #e8ecf1;
+      --dark-ink: #0b1018;
+      --dark-border: rgba(255, 255, 255, 0.12);
+      --hairline: #d9dfe7;
+      --hairline-strong: #bcc5d3;
+      --ink: #0f172a;
+      --body: #475569;
+      --muted: #64748b;
+      --teal: #0d7a6e;
+      --teal-soft: #e6f4f2;
+      --teal-border: #99d6ce;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
-    * { box-sizing: border-box; }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      margin: 0;
-      font-family: 'Noto Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
-      font-weight: 400;
-      background: var(--bg);
+      font-family: var(--font-sans);
+      background: var(--canvas);
       color: var(--ink);
-      line-height: 1.6;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    .bar { height: 6px; background: var(--accent); width: 100%; }
-    .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 24px 72px; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 48px; }
-    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); }
-    .brand img { width: 40px; height: 40px; border-radius: 6px; }
-    .brand strong { font-size: 20px; font-weight: 700; }
-    .nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    a { color: var(--teal); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+    /* Header */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--hairline);
+    }
+    .topbar-inner {
+      min-height: 64px;
+      padding: 10px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--ink);
+      font-weight: 600;
+      font-size: 16px;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand img { width: 28px; height: 28px; border-radius: 6px; display: block; }
+    .ver-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--teal);
+      background: var(--teal-soft);
+      border: 1px solid var(--teal-border);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .lang-select, .btn {
-      border: 0;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline-strong);
       background: var(--surface);
       color: var(--ink);
-      border-radius: 4px;
-      padding: 10px 16px;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 700;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
       cursor: pointer;
-      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--inset); text-decoration: none; }
+    .btn-primary {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #0a6359; border-color: #0a6359; }
+
+    /* Hero + Dark-Ink Supervision Timeline */
+    .hero {
+      padding: 48px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+      gap: 32px;
+      align-items: start;
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--teal);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: clamp(28px, 3.8vw, 38px);
+      font-weight: 600;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin-bottom: 16px;
+    }
+    .lead {
+      font-size: 16px;
+      color: var(--body);
+      margin-bottom: 24px;
+      max-width: 52ch;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .dshgo-link {
       display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--teal);
+      margin-bottom: 4px;
     }
-    .btn-primary { background: var(--accent); color: #FFFFFF; }
-    .hero { margin-bottom: 48px; }
-    .hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; font-weight: 700; }
-    .hero p { max-width: 760px; margin: 0 0 28px; color: var(--muted); font-size: 20px; }
-    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
-    .section { margin-top: 44px; }
-    .section h2 { margin: 0 0 16px; font-size: 24px; font-weight: 700; }
-    .panel { background: var(--surface); border-radius: 8px; padding: 24px; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-    .tab {
-      border: 0;
-      background: var(--bg);
+
+    /* Dark-Ink Monospace Supervision Timeline */
+    .timeline-card {
+      background: var(--dark-ink);
+      color: #e2e8f0;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .timeline-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--dark-border);
+      background: #111827;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    .timeline-list {
+      list-style: none;
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+    .tl-item {
+      display: grid;
+      grid-template-columns: 78px minmax(0, 1fr);
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .tl-item:last-child { border-bottom: 0; padding-bottom: 0; }
+    .tl-time {
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+    }
+    .tl-ok { color: var(--emerald); }
+    .tl-warn { color: var(--amber); }
+    .tl-detail { color: #cbd5e1; display: block; margin-top: 2px; font-size: 12px; }
+
+    /* Sections */
+    .section {
+      padding: 44px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .section-head h2 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+    .section-note {
+      font-family: var(--font-mono);
+      font-size: 12px;
       color: var(--muted);
+    }
+
+    /* Installer */
+    .install-panel {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 20px;
+    }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab {
+      border: 1px solid var(--hairline);
+      background: var(--canvas);
+      color: var(--body);
       border-radius: 4px;
-      padding: 8px 14px;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 700;
+      padding: 6px 12px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
       cursor: pointer;
     }
-    .tab.active { background: var(--accent); color: #FFFFFF; }
+    .tab.active {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #ffffff;
+    }
     .codebox {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      background: var(--ink);
-      color: var(--bg);
-      border-radius: 6px;
-      padding: 16px;
-      overflow-x: auto;
+      gap: 12px;
+      background: var(--dark-ink);
+      color: #f8fafc;
+      border-radius: 4px;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
     }
-    .codebox span { font-size: 15px; word-break: break-all; }
-    .hint { font-size: 15px; color: var(--muted); margin: 14px 0 0; }
-    .status-msg { font-size: 14px; font-weight: 700; color: var(--accent); margin-top: 10px; min-height: 22px; }
-    .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-    .compare-box { background: var(--surface); border-radius: 8px; padding: 24px; }
-    .compare-box h3 { margin: 0 0 12px; font-size: 20px; font-weight: 700; }
-    .compare-box.after h3 { color: var(--accent); }
-    .compare-box ul { margin: 0; padding-left: 20px; font-size: 15px; color: var(--muted); }
-    .compare-box li { margin: 8px 0; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
-    .feature { background: var(--surface); border-radius: 8px; padding: 22px; }
-    .feature h3 { margin: 0 0 8px; font-size: 20px; font-weight: 700; color: var(--ink); }
-    .feature p { margin: 0; font-size: 15px; color: var(--muted); }
-    .poster-wrap { margin-top: 28px; }
-    .poster-wrap img { width: 100%; border-radius: 8px; display: block; }
-    .footer { margin-top: 56px; font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-    .footer a { color: var(--accent2); text-decoration: none; font-weight: 700; }
+    .codebox code {
+      flex: 1;
+      min-width: 0;
+      overflow-x: auto;
+      white-space: nowrap;
+      word-break: normal;
+      padding-bottom: 2px;
+    }
+    .codebox .btn { flex-shrink: 0; height: 32px; padding: 0 12px; font-size: 12px; }
+    .hint { font-size: 13.5px; color: var(--body); margin-top: 12px; }
+    .status-msg { font-family: var(--font-mono); font-size: 12px; color: var(--teal); margin-top: 8px; min-height: 18px; }
+
+    /* Two-column Comparison & Benchmarks */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .table-scroll {
+      overflow-x: auto;
+      max-width: 100%;
+    }
+    .panel-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--inset);
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .panel-body { padding: 16px; }
+    .diff-list { list-style: none; display: flex; flex-direction: column; gap: 12px; font-size: 13.5px; }
+    .diff-item { padding-bottom: 12px; border-bottom: 1px solid var(--hairline); }
+    .diff-item:last-child { padding-bottom: 0; border-bottom: 0; }
+    .diff-title { display: block; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+    .diff-pair {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 3px;
+      font-size: 13px;
+    }
+    .diff-without { color: var(--muted); }
+    .diff-with { color: var(--body); }
+    .diff-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      margin-right: 6px;
+    }
+    .diff-without .diff-tag { color: var(--muted); }
+    .diff-with .diff-tag { color: var(--teal); }
+
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+    th, td { padding: 10px 14px; border-bottom: 1px solid var(--hairline); }
+    th {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 500;
+      background: var(--canvas);
+    }
+    tr:last-child td { border-bottom: 0; }
+    td.num, th.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .speedup { color: var(--teal); font-weight: 500; }
+
+    footer { padding: 32px 0 48px; }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+    .support-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      border: 1px solid var(--hairline-strong);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 500;
+    }
+    .support-link:hover { border-color: var(--teal); text-decoration: none; }
+
+    @media (max-width: 860px) {
+      .hero-grid, .two-col { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .wrap { padding: 0 16px; }
+      .tl-item { grid-template-columns: 1fr; gap: 2px; }
+      th, td { padding: 8px 10px; }
+    }
   </style>
 </head>
 <body>
-  <div class="bar"></div>
-  <div class="wrap">
-    <header class="topbar">
-      <a class="brand" href="https://github.com/muhib-karim/dsh-auto-resume">
-        <img src="./assets/logo.svg" alt="DSH Auto Resume logo">
-        <strong>DSH Auto Resume</strong>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="https://github.com/muhib-karim/dsh-auto-resume" target="_blank" rel="noopener noreferrer">
+        <img src="./icon.svg" alt="DSH Auto Resume mark">
+        <span>DSH Auto Resume</span>
+        <span class="ver-pill">v0.2.5 · 8 locales</span>
       </a>
-      <div class="nav">
+      <nav class="nav" aria-label="Primary">
         <select id="lang" class="lang-select" aria-label="Language">
           <option value="en">English</option>
           <option value="zh">简体中文</option>
@@ -118,116 +380,191 @@
           <option value="de">Deutsch</option>
           <option value="ru">Русский</option>
         </select>
-        <a class="btn" href="https://github.com/muhib-karim/dsh-auto-resume">GitHub</a>
-        <a class="btn btn-primary" href="https://github.com/muhib-karim/dsh-auto-resume/releases/latest" id="dlBtn">Releases</a>
-      </div>
-    </header>
+        <a class="btn" href="https://muhibkarim.me/" target="_blank" rel="noopener noreferrer">Author</a>
+        <a class="btn" href="https://github.com/muhib-karim/dsh-auto-resume/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a class="btn btn-primary" href="https://github.com/muhib-karim/dsh-auto-resume" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
 
+  <main>
     <section class="hero">
-      <h1 id="heroTitle">Never tap Continue after an engine restart again.</h1>
-      <p id="heroSub">Host-level recovery plugin for DeepSeek Harness (DSH). Automatically resumes interrupted conversations and re-arms active /goal runs across Desktop, Web, CLI, and DSH-Go mobile.</p>
-      <div class="cta-row">
-        <button class="btn btn-primary" id="quickCopyBtn" type="button">Copy Install Command</button>
-        <button class="btn" id="quickPromptBtn" type="button">Copy Agent Install Prompt</button>
-        <a class="btn" href="dshgo://open/plugins" id="openDshGoBtn">Open DSH-Go Plugins</a>
-      </div>
-      <!-- REPO_BADGES_BAR:START -->
-      <div class="repo-badges-bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px">
-        <a href="https://github.com/muhib-karim/dsh-auto-resume/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/dsh-auto-resume/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads" style="height:26px"></a>
-        <a href="https://github.com/muhib-karim/dsh-auto-resume/releases/latest"><img src="https://img.shields.io/github/v/release/muhib-karim/dsh-auto-resume?style=for-the-badge&color=F6B13E&label=Release" alt="Latest Release" style="height:26px"></a>
-        <a href="https://github.com/muhib-karim/dsh-auto-resume/stargazers"><img src="https://img.shields.io/github/stars/muhib-karim/dsh-auto-resume?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars" style="height:26px"></a>
-        <a href="https://github.com/muhib-karim/dsh-auto-resume/network/members"><img src="https://img.shields.io/github/forks/muhib-karim/dsh-auto-resume?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks" style="height:26px"></a>
-        <a href="https://github.com/muhib-karim/dsh-auto-resume/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/dsh-auto-resume/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI" style="height:26px"></a>
-        <a href="https://github.com/muhib-karim/dsh-auto-resume/blob/main/LICENSE"><img src="https://img.shields.io/github/license/muhib-karim/dsh-auto-resume?style=for-the-badge&color=A78BFA&label=License" alt="License" style="height:26px"></a>
-        <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee" style="height:26px"></a>
-      </div>
-      <!-- REPO_BADGES_BAR:END -->
-    </section>
-
-    <section class="section">
-      <h2 id="installTitle">One-Click Installation</h2>
-      <div class="panel">
-        <div class="tabs" role="tablist">
-          <button class="tab active" data-tab="cli" id="tabCli" type="button">CLI / Terminal</button>
-          <button class="tab" data-tab="agent" id="tabAgent" type="button">Paste in DSH Chat</button>
-          <button class="tab" data-tab="market" id="tabMarket" type="button">DSH Market Source</button>
-          <button class="tab" data-tab="mobile" id="tabMobile" type="button">DSH-Go Mobile</button>
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">host daemon · cordis plugin + rust resume-fast n-api v3 · 8 locales</p>
+          <h1 id="heroTitle">Never tap Continue after an engine restart again.</h1>
+          <p class="lead" id="heroSub">Host-level recovery plugin for DeepSeek Harness (DSH). Automatically resumes interrupted conversations and re-arms active /goal runs across Desktop, Web, CLI, and DSH-Go mobile.</p>
+          <div class="cta-row">
+            <button class="btn btn-primary" id="quickCopyBtn" type="button">Copy Install Command</button>
+            <button class="btn" id="quickPromptBtn" type="button">Copy Agent Install Prompt</button>
+          </div>
+          <a class="dshgo-link" href="dshgo://open/plugins" id="openDshGoBtn">Open DSH-Go Plugins -&gt;</a>
         </div>
-        <div class="codebox">
-          <span id="installCode">dsh plugin --profile web add github:muhib-karim/dsh-auto-resume</span>
-          <button class="btn btn-primary" id="copyTabBtn" type="button">Copy</button>
-        </div>
-        <p class="hint" id="installHint">Works on DSH Desktop, dsh web, SSH hosts, and DSH-Go mobile. Restart the engine once to activate.</p>
-        <div class="status-msg" id="statusMsg" aria-live="polite"></div>
-      </div>
-    </section>
 
-    <section class="section">
-      <h2 id="compareTitle">Before vs. With DSH Auto Resume</h2>
-      <div class="compare">
-        <div class="compare-box before">
-          <h3 id="beforeTitle">Without Auto Resume</h3>
-          <ul>
-            <li>Every active chat halts at "The engine restarted, interrupting this turn".</li>
-            <li>Active /goal runs drop to disarmed and wait for manual Resume.</li>
-            <li>You have to open every interrupted chat one by one and tap Continue.</li>
+        <div class="timeline-card" aria-label="Boot supervision timeline">
+          <div class="timeline-bar">
+            <span>daemon.recovery · /auto-resume boot trace</span>
+            <span>state: armed</span>
+          </div>
+          <ul class="timeline-list">
+            <li class="tl-item">
+              <span class="tl-time">t+0.000s</span>
+              <div>
+                <span class="tl-warn">SIGKILL / restart detected</span>
+                <span class="tl-detail">Engine boot initialized · loading atomic state.json (0600)</span>
+              </div>
+            </li>
+            <li class="tl-item">
+              <span class="tl-time">t+4.000s</span>
+              <div>
+                <span class="tl-ok">startupDelaySeconds elapsed</span>
+                <span class="tl-detail">Live tracker + disk cold-scan queued (max 120 JSONL logs)</span>
+              </div>
+            </li>
+            <li class="tl-item">
+              <span class="tl-time">t+4.007s</span>
+              <div>
+                <span class="tl-ok">rust/resume-fast cold-scan complete (7.24 ms · 4.86x)</span>
+                <span class="tl-detail">24,000 transcript lines scanned with early subagent bailout</span>
+              </div>
+            </li>
+            <li class="tl-item">
+              <span class="tl-time">t+4.012s</span>
+              <div>
+                <span class="tl-warn">safety triage applied</span>
+                <span class="tl-detail">Skipped awaiting_user_input, archived, and circuit-broken (&gt;=2/15m)</span>
+              </div>
+            </li>
+            <li class="tl-item">
+              <span class="tl-time">t+4.020s</span>
+              <div>
+                <span class="tl-ok">goals.resume() &amp; subagent tree re-armed</span>
+                <span class="tl-detail">Resumed parent turns &amp; active /goal runs cleanly (stagger 1500 ms)</span>
+              </div>
+            </li>
           </ul>
         </div>
-        <div class="compare-box after">
-          <h3 id="afterTitle">With DSH Auto Resume</h3>
-          <ul>
-            <li>Running chats continue automatically seconds after the engine boots back up.</li>
-            <li>Active /goal tasks re-arm natively via goals.resume() with zero duplicate prompts.</li>
-            <li>Built-in crash-loop circuit breaker and approval-wait protection keep it safe.</li>
-          </ul>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="installTitle">One-click installation</h2>
+          <span class="section-note">Prebuilt lib/ committed · zero local build required</span>
+        </div>
+        <div class="install-panel">
+          <div class="tabs" role="tablist">
+            <button class="tab active" role="tab" aria-selected="true" data-tab="cli" id="tabCli" type="button">CLI / Terminal</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="agent" id="tabAgent" type="button">Paste in DSH Chat</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="market" id="tabMarket" type="button">DSH Market Source</button>
+            <button class="tab" role="tab" aria-selected="false" data-tab="mobile" id="tabMobile" type="button">DSH-Go Mobile</button>
+          </div>
+          <div class="codebox">
+            <code id="installCode">dsh plugin --profile web add github:muhib-karim/dsh-auto-resume</code>
+            <button class="btn btn-primary" id="copyTabBtn" type="button" style="height: 32px;">Copy</button>
+          </div>
+          <p class="hint" id="installHint">Works on DSH Desktop, dsh web, SSH hosts, and DSH-Go mobile. Restart the engine once to activate.</p>
+          <div class="status-msg" id="statusMsg" aria-live="polite"></div>
         </div>
       </div>
     </section>
 
     <section class="section">
-      <h2 id="featuresTitle">Built for Reliability Everywhere</h2>
-      <div class="grid">
-        <div class="feature">
-          <h3>Crashes and Manual Restarts</h3>
-          <p>Recovers hard kills (Android OOM / SIGKILL) and graceful engine restarts or plugin reloads.</p>
+      <div class="wrap two-col">
+        <div class="panel">
+          <div class="panel-head" id="compareTitle">Before vs. With DSH Auto Resume</div>
+          <div class="panel-body">
+            <ul class="diff-list">
+              <li class="diff-item">
+                <span class="diff-title">Interrupted turns</span>
+                <div class="diff-pair">
+                  <span class="diff-without"><span class="diff-tag">WITHOUT</span>Halts at "The engine restarted" until Continue clicked</span>
+                  <span class="diff-with"><span class="diff-tag">WITH</span>Automatically resumes incomplete turns after recovery delay</span>
+                </div>
+              </li>
+              <li class="diff-item">
+                <span class="diff-title">Active /goal loops</span>
+                <div class="diff-pair">
+                  <span class="diff-without"><span class="diff-tag">WITHOUT</span>Autonomous loops sit idle or stall on process restart</span>
+                  <span class="diff-with"><span class="diff-tag">WITH</span>Re-arms natively via <code>goals.resume()</code> without duplicate prompts</span>
+                </div>
+              </li>
+              <li class="diff-item">
+                <span class="diff-title">Human consent &amp; loop safety</span>
+                <div class="diff-pair">
+                  <span class="diff-without"><span class="diff-tag">WITHOUT</span>Blind auto-retry can re-trigger stuck or gated tasks</span>
+                  <span class="diff-with"><span class="diff-tag">WITH</span>Skips turns paused on approval / <code>ask_user_question</code> + circuit breakers</span>
+                </div>
+              </li>
+              <li class="diff-item">
+                <span class="diff-title">Cross-surface supervision</span>
+                <div class="diff-pair">
+                  <span class="diff-without"><span class="diff-tag">WITHOUT</span>Manual intervention required per client surface</span>
+                  <span class="diff-with"><span class="diff-tag">WITH</span>Single host daemon covers Desktop, Web, CLI, and DSH-Go View v2</span>
+                </div>
+              </li>
+            </ul>
+          </div>
         </div>
-        <div class="feature">
-          <h3>Native /goal and Inbox Wakeup</h3>
-          <p>Re-arms active goals via the native goal driver and wakes queued user messages without noise.</p>
+
+        <div class="panel">
+          <div class="panel-head">Rust N-API v3 (rust/resume-fast) · 100% TS parity</div>
+          <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Workload</th>
+                <th class="num">Pure JS/TS</th>
+                <th class="num">Rust N-API</th>
+                <th class="num">Speedup</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>8-lang locale normalization (50k probes)</td>
+                <td class="num">13.659 ms</td>
+                <td class="num">2.752 ms</td>
+                <td class="num speedup">4.96x</td>
+              </tr>
+              <tr>
+                <td>Cold-boot JSONL scan (120 files)</td>
+                <td class="num">35.174 ms</td>
+                <td class="num">7.239 ms</td>
+                <td class="num speedup">4.86x</td>
+              </tr>
+              <tr>
+                <td>Wave &amp; exponential backoff (120 runs)</td>
+                <td class="num">0.379 ms</td>
+                <td class="num">0.115 ms</td>
+                <td class="num speedup">3.30x</td>
+              </tr>
+              <tr>
+                <td>8-lang bulk command classifier (50k)</td>
+                <td class="num">20.039 ms</td>
+                <td class="num">9.610 ms</td>
+                <td class="num speedup">2.09x</td>
+              </tr>
+            </tbody>
+          </table>
+          </div>
         </div>
-        <div class="feature">
-          <h3>Crash-Loop Circuit Breaker</h3>
-          <p>Stops auto-resuming a session after repeated restarts in a rolling window and resets once healthy.</p>
-        </div>
-        <div class="feature">
-          <h3>Respects Human Input</h3>
-          <p>Skips turns paused on command approvals or ask_user_question, archived chats, and subagents.</p>
-        </div>
-        <div class="feature">
-          <h3>Works on Every Client</h3>
-          <p>Web and Desktop Settings console, DSH-Go View v2 panel, live .volatile() settings, and /auto-resume commands.</p>
-        </div>
-        <div class="feature">
-          <h3>8 Languages Built In</h3>
-          <p>English, 简体中文, 日本語, 한국어, Español, Français, Deutsch, and Русский across every UI surface.</p>
-        </div>
-      
-        <div class="feature">
-          <h3>Optional Rust N-API Engine (v0.2.5)</h3>
-          <p><code>rust/resume-fast</code> accelerates 120-session cold-boot JSONL scans by <strong>4.86x</strong> (35.17ms → 7.24ms), wave backoff scheduling by <strong>3.30x</strong>, and 8-language locale probes by <strong>4.96x</strong> — with 100% parity pure-TS fallback and <code>fsync</code> atomic state hardening.</p>
-        </div>
-      </div>
-      <div class="poster-wrap">
-        <img src="./assets/poster.png" alt="DSH Auto Resume architecture overview">
       </div>
     </section>
+  </main>
 
-    <footer class="footer">
-      <span>MIT License · v0.2.5 · muhib-karim</span>
-      <span><a href="https://github.com/muhib-karim/dsh-auto-resume">Source</a> · <a href="./market.json">Market Index JSON</a> · <a href="https://github.com/muhib-karim/dsh-auto-resume/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/muhib-karim/dsh-auto-resume/releases">Releases</a></span>
-    <div style="width:100%;display:flex;justify-content:center;margin-top:10px"><a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;background:#FFDD00;color:#0B1320;font-weight:700;padding:8px 14px;border-radius:8px;text-decoration:none;font-size:13px;line-height:1.2;border:1px solid #E5C100"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg><span>Buy Me a Coffee</span></a></div>
-</footer>
-  </div>
+  <footer>
+    <div class="wrap footer-inner">
+      <span>DSH Auto Resume v0.2.5 · MIT License · <a href="https://muhibkarim.me/" target="_blank" rel="noopener noreferrer" style="color: var(--ink);">muhibkarim.me</a></span>
+      <div class="footer-links">
+        <a href="https://muhibkarim.me/" target="_blank" rel="noopener noreferrer">Portfolio</a>
+        <a href="./market.json">Market Index JSON</a>
+        <a href="https://github.com/muhib-karim/dsh-auto-resume" target="_blank" rel="noopener noreferrer">Source</a>
+        <a href="https://github.com/muhib-karim/dsh-auto-resume/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://buymeacoffee.com/muhib.karim" class="support-link" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a>
+      </div>
+    </div>
+  </footer>
 
   <script>
     const INSTALL = {
@@ -276,11 +613,8 @@
         quickCopyBtn: 'Copy Install Command',
         quickPromptBtn: 'Copy Agent Install Prompt',
         openDshGoBtn: 'Open DSH-Go Plugins',
-        installTitle: 'One-Click Installation',
+        installTitle: 'One-click installation',
         compareTitle: 'Before vs. With DSH Auto Resume',
-        beforeTitle: 'Without Auto Resume',
-        afterTitle: 'With DSH Auto Resume',
-        featuresTitle: 'Built for Reliability Everywhere',
         copied: 'Copied to clipboard.'
       },
       zh: {
@@ -290,10 +624,7 @@
         quickPromptBtn: '复制 AI 自动安装提示词',
         openDshGoBtn: '打开 DSH-Go 插件页',
         installTitle: '一键安装',
-        compareTitle: '安装前后对比',
-        beforeTitle: '安装前',
-        afterTitle: '安装 DSH Auto Resume 后',
-        featuresTitle: '全端稳定运行',
+        compareTitle: '恢复策略与安全护栏',
         copied: '已复制到剪贴板。'
       },
       ja: {
@@ -303,10 +634,7 @@
         quickPromptBtn: 'AI導入プロンプトをコピー',
         openDshGoBtn: 'DSH-Go プラグインを開く',
         installTitle: 'ワンクリック導入',
-        compareTitle: '導入前 vs 導入後',
-        beforeTitle: '導入前',
-        afterTitle: 'DSH Auto Resume 導入後',
-        featuresTitle: 'すべての環境で安定動作',
+        compareTitle: '復旧動作と安全ガード',
         copied: 'コピーしました。'
       },
       ko: {
@@ -316,10 +644,7 @@
         quickPromptBtn: 'AI 설치 프롬프트 복사',
         openDshGoBtn: 'DSH-Go 플러그인 열기',
         installTitle: '원클릭 설치',
-        compareTitle: '설치 전 vs 설치 후',
-        beforeTitle: '설치 전',
-        afterTitle: 'DSH Auto Resume 설치 후',
-        featuresTitle: '어디서나 안정적인 복구',
+        compareTitle: '복구 동작 및 안전 가드',
         copied: '복사되었습니다.'
       },
       es: {
@@ -329,10 +654,7 @@
         quickPromptBtn: 'Copiar prompt de instalación',
         openDshGoBtn: 'Abrir Plugins en DSH-Go',
         installTitle: 'Instalación en un clic',
-        compareTitle: 'Antes vs. Con DSH Auto Resume',
-        beforeTitle: 'Sin Auto Resume',
-        afterTitle: 'Con DSH Auto Resume',
-        featuresTitle: 'Confiabilidad en todas partes',
+        compareTitle: 'Garantías de recuperación',
         copied: 'Copiado al portapapeles.'
       },
       fr: {
@@ -342,10 +664,7 @@
         quickPromptBtn: 'Copier le prompt IA',
         openDshGoBtn: 'Ouvrir les plugins DSH-Go',
         installTitle: 'Installation en un clic',
-        compareTitle: 'Avant vs. Avec DSH Auto Resume',
-        beforeTitle: 'Sans Auto Resume',
-        afterTitle: 'Avec DSH Auto Resume',
-        featuresTitle: 'Fiable partout',
+        compareTitle: 'Garanties de reprise',
         copied: 'Copié dans le presse-papiers.'
       },
       de: {
@@ -355,10 +674,7 @@
         quickPromptBtn: 'KI-Installations-Prompt kopieren',
         openDshGoBtn: 'DSH-Go Plugins öffnen',
         installTitle: 'Ein-Klick-Installation',
-        compareTitle: 'Vorher vs. Mit DSH Auto Resume',
-        beforeTitle: 'Ohne Auto Resume',
-        afterTitle: 'Mit DSH Auto Resume',
-        featuresTitle: 'Überall zuverlässig',
+        compareTitle: 'Wiederherstellung und Schutzmechanismen',
         copied: 'In die Zwischenablage kopiert.'
       },
       ru: {
@@ -368,10 +684,7 @@
         quickPromptBtn: 'Скопировать промпт для ИИ',
         openDshGoBtn: 'Открыть плагины DSH-Go',
         installTitle: 'Установка в один клик',
-        compareTitle: 'До и после DSH Auto Resume',
-        beforeTitle: 'Без Auto Resume',
-        afterTitle: 'С DSH Auto Resume',
-        featuresTitle: 'Надёжность на любой платформе',
+        compareTitle: 'Гарантии восстановления',
         copied: 'Скопировано в буфер обмена.'
       }
     };
@@ -387,7 +700,7 @@
 
     function render() {
       const dict = COPY[currentLang] || COPY.en;
-      for (const id of ['heroTitle', 'heroSub', 'quickCopyBtn', 'quickPromptBtn', 'openDshGoBtn', 'installTitle', 'compareTitle', 'beforeTitle', 'afterTitle', 'featuresTitle']) {
+      for (const id of ['heroTitle', 'heroSub', 'quickCopyBtn', 'quickPromptBtn', 'openDshGoBtn', 'installTitle', 'compareTitle']) {
         const el = document.getElementById(id);
         if (el && dict[id]) el.textContent = dict[id];
       }
@@ -395,7 +708,9 @@
       document.getElementById('installCode').textContent = tab.code;
       document.getElementById('installHint').textContent = tab.hint[currentLang] || tab.hint.en;
       document.querySelectorAll('.tab').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.tab === currentTab);
+        const active = btn.dataset.tab === currentTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
       });
     }
 

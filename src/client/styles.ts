@@ -67,7 +67,7 @@ const CSS = `
 
 .dar-title {
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.25;
 }
 
@@ -142,7 +142,7 @@ const CSS = `
 
 .dar-metric-val {
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -166,9 +166,18 @@ const CSS = `
   border-radius: 8px;
   padding: 6px 12px;
   font-size: 12.5px;
-  font-weight: 550;
+  font-weight: 500;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.dar-btn:focus-visible,
+.dar-switch:focus-visible,
+.dar-select:focus-visible,
+.dar-input:focus-visible,
+.dar-textarea:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
 }
 
 .dar-btn:hover:not(:disabled) {
@@ -198,7 +207,7 @@ const CSS = `
 
 .dar-section-title {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   opacity: 0.9;
 }
 
@@ -220,7 +229,7 @@ const CSS = `
 
 .dar-row-label {
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .dar-row-hint {
@@ -342,7 +351,7 @@ const CSS = `
 
 .dar-item-title {
   font-size: 12.5px;
-  font-weight: 550;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
