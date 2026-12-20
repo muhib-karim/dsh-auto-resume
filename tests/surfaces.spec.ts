@@ -33,7 +33,7 @@ function mockReq(method: string, headers: Record<string, string>, body?: unknown
   }
   req.method = method
   req.headers = headers
-  req[Symbol.asyncIterator] = async function* () {
+  req[Symbol.asyncIterator] = async function* (): AsyncGenerator<Buffer, undefined> {
     if (body !== undefined) {
       yield Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8')
     }
