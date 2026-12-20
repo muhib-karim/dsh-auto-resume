@@ -1,5 +1,14 @@
-import z from "@deepseek-ai/schemastery";
+/**
+ * DSH Auto Resume — Cordis Host plugin entrypoint.
+ *
+ * Automatically resumes interrupted conversations and re-arms active `/goal`
+ * sessions after DeepSeek Harness engine restarts, across Desktop, `dsh web`,
+ * CLI/headless, and DSH-Go mobile.
+ *
+ * @module dsh-auto-resume
+ */
 import { Context } from "@deepseek-ai/cordis";
+import z from "@deepseek-ai/schemastery";
 import { IncomingMessage, ServerResponse } from "node:http";
 /**
  * 8-language host & DSH-Go localization (English default + zh, ja, ko, es, fr, de, ru).
@@ -12,7 +21,7 @@ type LocalePreference = 'auto' | HostLocale;
 type ResumeMode = 'all' | 'turns-only' | 'goals-only';
 type PanelLayout = 'tabs' | 'compact';
 type PanelAccent = 'green' | 'app' | 'teal' | 'blue' | 'indigo' | 'violet' | 'amber';
-declare const ALL_RESUME_MODES: readonly ResumeMode[];
+export declare const ALL_RESUME_MODES: readonly ResumeMode[];
 /** A Cordis volatile config wrapper exposing `.get()`. */
 interface VolatileBox<T> {
   get(): T;
@@ -60,31 +69,31 @@ interface ResolvedAutoResumeConfig {
   panelLayout: PanelLayout;
   panelAccent: PanelAccent;
 }
-declare const DEFAULT_CONFIG: Readonly<ResolvedAutoResumeConfig>;
+export declare const DEFAULT_CONFIG: Readonly<ResolvedAutoResumeConfig>;
 /** Unwrap a Cordis `.volatile()` reference or accept a plain value in tests/CLI. */
-declare function unwrapVolatile<T>(value: MaybeVolatile<T>, fallback: T): T;
-declare function isResumeMode(value: unknown): value is ResumeMode;
+export declare function unwrapVolatile<T>(value: MaybeVolatile<T>, fallback: T): T;
+export declare function isResumeMode(value: unknown): value is ResumeMode;
 /** Resolve live config values with optional local overrides (used when `settings` service is absent). */
-declare function resolveConfigSnapshot(raw: RawAutoResumeConfig | undefined, overrides?: Partial<ResolvedAutoResumeConfig>): ResolvedAutoResumeConfig;
+export declare function resolveConfigSnapshot(raw: RawAutoResumeConfig | undefined, overrides?: Partial<ResolvedAutoResumeConfig>): ResolvedAutoResumeConfig;
 /** Validate and clamp a partial config update from Web/DSH-Go/CLI controls. */
-declare function sanitizeConfigPatch(input: Record<string, unknown>): Partial<ResolvedAutoResumeConfig>;
+export declare function sanitizeConfigPatch(input: Record<string, unknown>): Partial<ResolvedAutoResumeConfig>;
 /**
  * Exported Cordis/Schemastery Config schema.
  *
  * Every field carries `.volatile()` so DSH Web, Desktop, and DSH-Go render
  * live-editable controls that apply immediately without restarting the engine.
  */
-declare const Config: z<RawAutoResumeConfig>;
+export declare const Config: z<RawAutoResumeConfig>;
 /** Package version injected at build time by tsdown (falls back cleanly in Vitest/tsx). */
-declare const PLUGIN_VERSION: string;
+export declare const PLUGIN_VERSION: string;
 /** Stable identity and wire constants for DSH Auto Resume. */
-declare const PLUGIN_PACKAGE_NAME = "dsh-auto-resume";
-declare const PLUGIN_DISPLAY_NAME = "DSH Auto Resume";
-declare const CORDIS_PLUGIN_NAME = "auto-resume";
-declare const AUTO_RESUME_RPC_PREFIX = "dsh-auto-resume:";
-declare const DEFAULT_CONTINUE_PROMPT = "The engine restarted while this turn was in progress. Check the current workspace, files, and prior tool outputs before repeating any side-effecting step, then continue and finish the task.";
-declare const DEFAULT_SUBAGENT_CONTINUE_PROMPT = "The engine restarted while this subagent/teammate task was in progress. Check the current workspace, files, and prior tool outputs before repeating any side-effecting step, finish your assigned task, and report back to your parent/lead agent.";
-declare function formatParentResumedChildrenNote(children: ReadonlyArray<{
+export declare const PLUGIN_PACKAGE_NAME = "dsh-auto-resume";
+export declare const PLUGIN_DISPLAY_NAME = "DSH Auto Resume";
+export declare const CORDIS_PLUGIN_NAME = "auto-resume";
+export declare const AUTO_RESUME_RPC_PREFIX = "dsh-auto-resume:";
+export declare const DEFAULT_CONTINUE_PROMPT = "The engine restarted while this turn was in progress. Check the current workspace, files, and prior tool outputs before repeating any side-effecting step, then continue and finish the task.";
+export declare const DEFAULT_SUBAGENT_CONTINUE_PROMPT = "The engine restarted while this subagent/teammate task was in progress. Check the current workspace, files, and prior tool outputs before repeating any side-effecting step, finish your assigned task, and report back to your parent/lead agent.";
+export declare function formatParentResumedChildrenNote(children: ReadonlyArray<{
   sessionId: string;
   title?: string;
 }>): string;
@@ -100,16 +109,16 @@ interface ClassifiedCommand {
   detectedLocale: string | null;
   known: boolean;
 }
-declare function activeEngineName(): 'rust-napi' | 'ts-fallback';
+export declare function activeEngineName(): 'rust-napi' | 'ts-fallback';
 /** Compute deterministic exponential backoff + bounded ±15% decorrelated jitter. */
-declare function computeBackoffDelayMs(slotIndex: number, attempt: number, staggerMs: number, maxBackoffMs: number, seed: string): number;
+export declare function computeBackoffDelayMs(slotIndex: number, attempt: number, staggerMs: number, maxBackoffMs: number, seed: string): number;
 /** Clock-skew-safe sliding-window circuit breaker budget check. */
-declare function evaluateBreakerBudget(attempts: readonly number[], nowMs: number, windowMs: number, maxResumes: number): BreakerBudgetEvaluation;
+export declare function evaluateBreakerBudget(attempts: readonly number[], nowMs: number, windowMs: number, maxResumes: number): BreakerBudgetEvaluation;
 /** Multi-locale (8-language) command classifier (O(1) in-process Map lookup). */
-declare function classifyCommandInput(rawInput: string): ClassifiedCommand;
-declare function classifyCommandsBatch(inputs: readonly string[]): ClassifiedCommand[];
+export declare function classifyCommandInput(rawInput: string): ClassifiedCommand;
+export declare function classifyCommandsBatch(inputs: readonly string[]): ClassifiedCommand[];
 /** Zero-JSON bulk 8-language command opcode classifier (Rust N-API Buffer accelerated). */
-declare function classifyCommandOpcodes(linesBlob: string): Uint8Array;
+export declare function classifyCommandOpcodes(linesBlob: string): Uint8Array;
 /**
  * Pure, deterministic session event-log analyzer.
  *
@@ -191,15 +200,15 @@ interface SessionRecoveryAssessment {
   lastTurn: number;
 }
 /** Whether a session header represents a delegated subagent rather than a top-level conversation. */
-declare function isSubagentHeader(header: SessionHeaderLike): boolean;
+export declare function isSubagentHeader(header: SessionHeaderLike): boolean;
 /** Whether a `turn/end` event's `reason` represents a host shutdown/restart interruption. */
-declare function classifyTurnEndReason(reason: unknown): 'interrupted-turn' | 'disposed-turn' | 'none';
+export declare function classifyTurnEndReason(reason: unknown): 'interrupted-turn' | 'disposed-turn' | 'none';
 /** Whether a `user/message` payload was authored by this plugin. */
-declare function isAutoResumeMessageData(data: unknown): boolean;
+export declare function isAutoResumeMessageData(data: unknown): boolean;
 /** Whether a `user/message` payload represents genuine human input (clears crash-loop breaker). */
-declare function isHumanUserMessageData(data: unknown): boolean;
+export declare function isHumanUserMessageData(data: unknown): boolean;
 /** Analyze a session's header and ordered event log to determine recovery eligibility. */
-declare function analyzeSessionLog(header: SessionHeaderLike, events: readonly SessionEventLike[], options?: AnalyzeSessionOptions): SessionRecoveryAssessment;
+export declare function analyzeSessionLog(header: SessionHeaderLike, events: readonly SessionEventLike[], options?: AnalyzeSessionOptions): SessionRecoveryAssessment;
 interface BatchSessionInput {
   header: SessionHeaderLike;
   events: readonly SessionEventLike[];
@@ -208,12 +217,12 @@ interface BatchSessionInput {
  * Batch-analyze multiple session logs (parallel Rust N-API accelerated when built,
  * with 100% parity pure-TS fallback).
  */
-declare function analyzeSessionsBatch(items: readonly BatchSessionInput[], options?: AnalyzeSessionOptions): SessionRecoveryAssessment[];
+export declare function analyzeSessionsBatch(items: readonly BatchSessionInput[], options?: AnalyzeSessionOptions): SessionRecoveryAssessment[];
 /**
  * Batch-analyze persisted DSH JSONL transcript files directly from disk
  * (parallel multi-threaded Rust streaming I/O when built, pure-TS fallback otherwise).
  */
-declare function analyzeJsonlTranscriptsBatch(paths: readonly string[], options?: AnalyzeSessionOptions): Array<SessionRecoveryAssessment | null>;
+export declare function analyzeJsonlTranscriptsBatch(paths: readonly string[], options?: AnalyzeSessionOptions): Array<SessionRecoveryAssessment | null>;
 interface ActiveSessionRecord {
   sessionId: string;
   title?: string;
@@ -267,12 +276,12 @@ interface AutoResumeStateDocument {
   lastBoot?: BootSummary;
   localOverrides?: Partial<ResolvedAutoResumeConfig>;
 }
-declare function emptyStateDocument(): AutoResumeStateDocument;
+export declare function emptyStateDocument(): AutoResumeStateDocument;
 /** Resolve the default state file path inside `$DSH_HOME/plugins/dsh-auto-resume/state.json`. */
-declare function defaultStatePath(env?: NodeJS.ProcessEnv): string;
-declare function decodeStateDocument(raw: unknown): AutoResumeStateDocument;
+export declare function defaultStatePath(env?: NodeJS.ProcessEnv): string;
+export declare function decodeStateDocument(raw: unknown): AutoResumeStateDocument;
 /** In-memory state backed by coalesced, fsync-durable atomic persistence and O(1) lookup sets. */
-declare class AutoResumeStore {
+export declare class AutoResumeStore {
   readonly filePath: string;
   private doc;
   private pausedSet;
@@ -386,7 +395,7 @@ interface AutoResumeStatusSnapshot {
   history: RecoveryHistoryEntry[];
   lastBoot?: BootSummary;
 }
-declare class AutoResumeEngine {
+export declare class AutoResumeEngine {
   readonly bootId: string;
   readonly store: AutoResumeStore;
   private readonly host;
@@ -475,9 +484,9 @@ interface CommandInvocationLike {
   sessionId?: string;
 }
 /** Pure command executor (tested directly in Vitest without Cordis). */
-declare function executeAutoResumeCommand(rawInput: string, deps: CommandRegistrationDeps, callCtx?: CommandInvocationLike): Promise<AutoResumeCommandResult>;
+export declare function executeAutoResumeCommand(rawInput: string, deps: CommandRegistrationDeps, callCtx?: CommandInvocationLike): Promise<AutoResumeCommandResult>;
 /** Register `/auto-resume` (falling back to `/ar` on name collision) inside `ctx.inject(['commands'])`. */
-declare function registerAutoResumeCommands(ctx: Context, deps: CommandRegistrationDeps): void;
+export declare function registerAutoResumeCommands(ctx: Context, deps: CommandRegistrationDeps): void;
 interface AutoResumeWebStatus extends AutoResumeStatusSnapshot {
   plugin: string;
   version: string;
@@ -489,18 +498,18 @@ interface WebRoutesDeps {
   updateConfig: (patch: Partial<ResolvedAutoResumeConfig>) => Promise<void>;
 }
 /** Mint a fresh 32-byte hex control key unique to this host process. */
-declare function createControlKey(): string;
-declare function hostIsLoopback(req: IncomingMessage): boolean;
-declare function originIsLoopback(req: IncomingMessage): boolean;
-declare function buildWebStatus(engine: AutoResumeEngine, controlKey: string): AutoResumeWebStatus;
+export declare function createControlKey(): string;
+export declare function hostIsLoopback(req: IncomingMessage): boolean;
+export declare function originIsLoopback(req: IncomingMessage): boolean;
+export declare function buildWebStatus(engine: AutoResumeEngine, controlKey: string): AutoResumeWebStatus;
 /** Pure handler factory (tested directly without starting an HTTP server). */
-declare function createWebRouteHandlers(deps: WebRoutesDeps, controlKey?: string): {
+export declare function createWebRouteHandlers(deps: WebRoutesDeps, controlKey?: string): {
   controlKey: string;
   handleStatus: (req: IncomingMessage, res: ServerResponse) => void;
   handleControl: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 };
 /** Register loopback status & control routes whenever `webServer` is present. */
-declare function registerWebRoutes(ctx: Context, deps: WebRoutesDeps): void;
+export declare function registerWebRoutes(ctx: Context, deps: WebRoutesDeps): void;
 interface DshGoPanelScope {
   sessionId?: string;
   locale?: string;
@@ -515,12 +524,12 @@ interface PanelViewOptions {
   panelLayout?: PanelLayout;
   panelAccent?: PanelAccent;
 }
-declare function buildPanelData(status: AutoResumeStatusSnapshot, locale: HostLocale, scope?: DshGoPanelScope, now?: number): Record<string, unknown>;
-declare function buildPanelView(locale: HostLocale, scope?: DshGoPanelScope, options?: PanelViewOptions): Record<string, unknown>;
+export declare function buildPanelData(status: AutoResumeStatusSnapshot, locale: HostLocale, scope?: DshGoPanelScope, now?: number): Record<string, unknown>;
+export declare function buildPanelView(locale: HostLocale, scope?: DshGoPanelScope, options?: PanelViewOptions): Record<string, unknown>;
 /** Register the native DSH-Go View v2 console strictly inside `ctx.inject(['dshGo'])`. */
-declare function registerDshGoPanel(ctx: Context, deps: DshGoPanelDeps): void;
-declare const name = "auto-resume";
-declare const inject: string[];
+export declare function registerDshGoPanel(ctx: Context, deps: DshGoPanelDeps): void;
+export declare const name = "auto-resume";
+export declare const inject: string[];
 /** Cordis plugin entry point. */
-declare function apply(ctx: Context, rawConfig?: RawAutoResumeConfig): void;
-export { ALL_RESUME_MODES, AUTO_RESUME_RPC_PREFIX, type ActiveSessionRecord, type AnalyzeSessionOptions, AutoResumeEngine, type AutoResumeHostBridge, type AutoResumeStateDocument, type AutoResumeStatusSnapshot, AutoResumeStore, type AutoResumeWebStatus, type BootSummary, type BreakerBudgetEvaluation, CORDIS_PLUGIN_NAME, type CircuitBreakerRecord, type ClassifiedCommand, Config, DEFAULT_CONFIG, DEFAULT_CONTINUE_PROMPT, DEFAULT_SUBAGENT_CONTINUE_PROMPT, type DurableGoalSummary, type GoalViewLike, type InterruptionKind, type LiveAgentLike, type LiveSessionLike, PLUGIN_DISPLAY_NAME, PLUGIN_PACKAGE_NAME, PLUGIN_VERSION, type RawAutoResumeConfig, type RecoveryHistoryEntry, type RecoveryOutcome, type ResolvedAutoResumeConfig, type ResumeMode, type SessionEventLike, type SessionHeaderLike, type SessionRecoveryAssessment, type SubagentDescriptorMode, type SubagentResumeRequest, activeEngineName, analyzeJsonlTranscriptsBatch, analyzeSessionLog, analyzeSessionsBatch, apply, buildPanelData, buildPanelView, buildWebStatus, classifyCommandInput, classifyCommandOpcodes, classifyCommandsBatch, classifyTurnEndReason, computeBackoffDelayMs, createControlKey, createWebRouteHandlers, decodeStateDocument, defaultStatePath, emptyStateDocument, evaluateBreakerBudget, executeAutoResumeCommand, formatParentResumedChildrenNote, hostIsLoopback, inject, isAutoResumeMessageData, isHumanUserMessageData, isResumeMode, isSubagentHeader, name, originIsLoopback, registerAutoResumeCommands, registerDshGoPanel, registerWebRoutes, resolveConfigSnapshot, sanitizeConfigPatch, unwrapVolatile };
+export declare function apply(ctx: Context, rawConfig?: RawAutoResumeConfig): void;
+export type { ActiveSessionRecord, AnalyzeSessionOptions, AutoResumeHostBridge, AutoResumeStateDocument, AutoResumeStatusSnapshot, AutoResumeWebStatus, BootSummary, BreakerBudgetEvaluation, CircuitBreakerRecord, ClassifiedCommand, DurableGoalSummary, GoalViewLike, InterruptionKind, LiveAgentLike, LiveSessionLike, RawAutoResumeConfig, RecoveryHistoryEntry, RecoveryOutcome, ResolvedAutoResumeConfig, ResumeMode, SessionEventLike, SessionHeaderLike, SessionRecoveryAssessment, SubagentDescriptorMode, SubagentResumeRequest };
