@@ -26,7 +26,7 @@
   <a href="https://github.com/muhib-karim/dsh-auto-resume/actions/workflows/codeql.yml"><img src="https://github.com/muhib-karim/dsh-auto-resume/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
   <a href="https://github.com/muhib-karim/dsh-auto-resume/releases/latest"><img src="docs/badge-release.svg" alt="Release"></a>
   <a href="LICENSE"><img src="docs/badge-license.svg" alt="MIT License"></a>
-  <a href="https://github.com/muhib-karim/dsh-auto-resume/releases"><img src="docs/badge-total-downloads.svg" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/dsh-auto-resume/releases"><img src="https://badge-service.ai-dev-2024.workers.dev/muhib-karim/dsh-auto-resume.svg" alt="Total Downloads"></a>
   <a href="https://github.com/muhib-karim/dsh-auto-resume/stargazers"><img src="docs/badge-stars.svg" alt="GitHub Stars"></a>
   <a href="https://github.com/muhib-karim/dsh-auto-resume/network/members"><img src="docs/badge-forks.svg" alt="GitHub Forks"></a>
   <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-buy-me-a-coffee.svg" alt="Buy Me a Coffee"></a>
