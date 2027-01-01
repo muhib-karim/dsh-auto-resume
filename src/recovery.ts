@@ -308,7 +308,7 @@ export class AutoResumeEngine {
       const oldest = this.liveTitles.keys().next().value
       if (oldest !== undefined) this.liveTitles.delete(oldest)
     }
-    this.rememberTitle(sessionId, title)
+    this.liveTitles.set(sessionId, title)
   }
 
   onAgentDisposed(agent: LiveAgentLike): void {

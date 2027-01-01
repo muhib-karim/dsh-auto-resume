@@ -599,4 +599,27 @@ describe('AutoResumeEngine', () => {
     expect(r2.circuitBroken).toBe(1)
     await engine2.dispose()
   })
+
+  it('tracks a titled live agent on creation without recursing in rememberTitle', async () => {
+    const store = await makeStore()
+    const now = 1_700_000_000_000
+    const sessions: Record<string, FakeSessionRecord> = {
+      'title-recursion': {
+        header: { id: 'title-recursion', createdAt: now - 30_000 },
+        events: [
+          { seq: 0, type: 'session/title', time: now - 25_000, data: { title: 'Fix title tracking' } },
+          { seq: 1, type: 'turn/start', time: now - 20_000, data: { turn: 1 } },
+        ],
+        liveStatus: 'running',
+      },
+    }
+    const host = createFakeHost(sessions)
+    const engine = new AutoResumeEngine(store, host.bridge, () => now)
+    const agent = await host.bridge.resolveAgent('title-recursion')
+
+    expect(() => engine.onAgentCreated(agent)).not.toThrow()
+    await store.flush()
+    expect(store.snapshot().activeSessions['title-recursion']?.title).toBe('Fix title tracking')
+    await engine.dispose()
+  })
 })
